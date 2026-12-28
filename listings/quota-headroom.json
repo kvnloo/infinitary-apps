@@ -1,0 +1,17 @@
+{
+  "id": "quota-headroom",
+  "kind": "panel",
+  "name": "Quota headroom",
+  "description": "Order signed-in accounts by remaining quota allowance, separating live windows from stale readings and sign-in errors.",
+  "author": "kvnloo",
+  "repository": "https://github.com/kvnloo/quota-headroom",
+  "repositoryId": 1515418141,
+  "license": "MIT",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "commit": "e7373d7f20b9b11620c5decaa868f2b59af39f08",
+      "listedOn": "2026-12-28"
+    }
+  ]
+}
