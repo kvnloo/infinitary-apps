@@ -163,6 +163,8 @@ Está desactivada hasta que la activas.
 Un botón de sonido aparece justo antes de **Configuración**, en la parte superior de la ventana, esté la música activada o desactivada.
 Presiónalo para activar o desactivar la música; el interruptor **Música ambiental** cambia con él.
 Deja el puntero sobre él y muestra el nombre de la música que suena; déjalo sobre el nombre, o presiónalo, para elegir otro estilo de la lista que aparece debajo.
+La lista termina con **Como una canción de esta computadora**: elige una canción, e Infinitary escucha su tempo y si está en tono mayor o menor, y luego empieza un mensaje que le pide a tu primer oficial un estilo parecido.
+La canción nunca suena ni sale de tu computadora; el mensaje solo nombra su título, su tempo y si es mayor o menor.
 La búsqueda de comandos también tiene **Reproducir o detener la música ambiental** y **Elegir la música ambiental**.
 
 ## Manuales {#runbooks}

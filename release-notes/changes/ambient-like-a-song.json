@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "ambient-like-a-song",
+      "kind": "feature",
+      "title": "Ask for ambient music like a song on your computer",
+      "body": "The sound button's list now ends with Like a song from this computer. Pick a song, and Infinitary hears its tempo and whether it is major or minor, then starts a message asking your first mate for a style like it. The song never plays or leaves your computer; the message names only its title, its tempo and major or minor, and you change or send it.",
+      "area": "settings",
+      "picture": {
+        "dark": "ambient-like-a-song-dark.webp",
+        "light": "ambient-like-a-song-light.webp",
+        "alt": "The sound button's style list open under its pill, Like a song from this computer highlighted as its last row and its line above it"
+      },
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

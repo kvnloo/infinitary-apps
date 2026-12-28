@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Wie ein Song von diesem Computer",
+  "shellAmbientLikeSongDescription": "Dein erster Offizier schreibt einen Stil im Tempo eines Songs, in Dur oder Moll. Der Song spielt nie.",
+  "shellAmbientLikeSongDraftMajor": "Schreib meine eigene Ambient-Musik wie „{name}“: etwa {bpm} Schläge pro Minute, in Dur. ",
+  "shellAmbientLikeSongDraftMinor": "Schreib meine eigene Ambient-Musik wie „{name}“: etwa {bpm} Schläge pro Minute, in Moll. ",
+  "shellAmbientLikeSongHearing": "Hört {name} an…",
+  "shellAmbientLikeSongUnheard": "{name} ließ sich nicht anhören",
   "shellAmbientPlay": "Hintergrundmusik abspielen",
   "shellAmbientQuiet": "Leise, während du sprichst",
   "shellAmbientStop": "Hintergrundmusik stoppen",

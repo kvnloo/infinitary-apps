@@ -161,6 +161,8 @@ Nhạc tắt cho đến khi bạn bật lên.
 Một nút âm thanh nằm ngay trước **Cài đặt** ở đầu cửa sổ, dù nhạc đang bật hay tắt.
 Nhấn nút để bật hoặc tắt nhạc; công tắc **Nhạc nền** chuyển theo.
 Đặt con trỏ lên nút và nó nêu tên nhạc đang phát; đặt con trỏ lên tên đó, hoặc nhấn vào, để chọn một phong cách khác từ danh sách bên dưới.
+Danh sách kết thúc bằng **Giống một bài hát trên máy tính này**: chọn một bài hát, Infinitary nghe nhịp độ của nó và xem nó ở giọng trưởng hay thứ, rồi bắt đầu một tin nhắn nhờ thuyền phó viết một phong cách giống vậy.
+Bài hát không bao giờ được phát và không rời khỏi máy tính của bạn; tin nhắn chỉ nêu tên, nhịp độ và giọng trưởng hay thứ của bài.
 Tìm kiếm lệnh cũng có **Phát hoặc dừng nhạc nền** và **Chọn nhạc nền**.
 
 ## Quy trình {#runbooks}

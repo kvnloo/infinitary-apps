@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "مثل أغنية من هذا الحاسوب",
+  "shellAmbientLikeSongDescription": "يكتب نائب القبطان نمطًا بإيقاع الأغنية، كبيرًا أو صغيرًا. لا تُشغَّل الأغنية أبدًا.",
+  "shellAmbientLikeSongDraftMajor": "اكتب موسيقاي الهادئة الخاصة مثل «{name}»: نحو {bpm} نبضة في الدقيقة، على سلّم كبير. ",
+  "shellAmbientLikeSongDraftMinor": "اكتب موسيقاي الهادئة الخاصة مثل «{name}»: نحو {bpm} نبضة في الدقيقة، على سلّم صغير. ",
+  "shellAmbientLikeSongHearing": "يستمع إلى {name}…",
+  "shellAmbientLikeSongUnheard": "تعذّر سماع {name}",
   "shellAmbientPlay": "تشغيل الموسيقى المحيطية",
   "shellAmbientQuiet": "هدوء أثناء حديثك",
   "shellAmbientStop": "إيقاف الموسيقى المحيطية",

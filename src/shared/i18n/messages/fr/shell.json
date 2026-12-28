@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Comme un morceau de cet ordinateur",
+  "shellAmbientLikeSongDescription": "Votre second écrit un style au tempo d’un morceau, majeur ou mineur. Le morceau n’est jamais joué.",
+  "shellAmbientLikeSongDraftMajor": "Écris ma propre musique d’ambiance comme « {name} » : environ {bpm} battements par minute, en majeur. ",
+  "shellAmbientLikeSongDraftMinor": "Écris ma propre musique d’ambiance comme « {name} » : environ {bpm} battements par minute, en mineur. ",
+  "shellAmbientLikeSongHearing": "Écoute de {name}…",
+  "shellAmbientLikeSongUnheard": "Impossible d’écouter {name}",
   "shellAmbientPlay": "Lire la musique d’ambiance",
   "shellAmbientQuiet": "En silence pendant que vous parlez",
   "shellAmbientStop": "Arrêter la musique d’ambiance",

@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Like a song from this computer",
+  "shellAmbientLikeSongDescription": "Your first mate writes a style with a song’s tempo, major or minor. The song never plays.",
+  "shellAmbientLikeSongDraftMajor": "Write my own ambient music like “{name}”: about {bpm} beats a minute, in a major key. ",
+  "shellAmbientLikeSongDraftMinor": "Write my own ambient music like “{name}”: about {bpm} beats a minute, in a minor key. ",
+  "shellAmbientLikeSongHearing": "Listening to {name}…",
+  "shellAmbientLikeSongUnheard": "Couldn’t hear {name}",
   "shellAmbientPlay": "Play ambient music",
   "shellAmbientQuiet": "Quiet while you talk",
   "shellAmbientStop": "Stop ambient music",

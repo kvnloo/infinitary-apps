@@ -161,6 +161,8 @@ It is off until you turn it on.
 A sound button sits just before **Settings** at the top of the window, whether the music is on or off.
 Press it to turn the music on or off; the **Ambient music** switch turns with it.
 Rest the pointer on it and it names the music that is playing; rest on the name, or press it, to pick another style from the list below it.
+The list ends with **Like a song from this computer**: pick a song, and Infinitary hears its tempo and whether it is major or minor, then starts a message asking your first mate for a style like it.
+The song never plays or leaves your computer; the message names only its title, its tempo and major or minor.
 Command search has **Play or stop ambient music** and **Choose ambient music** too.
 
 ## Runbooks

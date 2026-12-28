@@ -4,6 +4,7 @@ import type { AmbientStyle } from "@shared/preferences";
 import { create } from "zustand";
 import { mainMessageRefusal } from "../app/composer";
 import { useShellStore } from "../app/store";
+import type { Heard } from "./listen";
 
 /**
  * The style list Settings → Appearance's Style picker and the sound button's
@@ -72,6 +73,27 @@ export function describeOwnStyle(): void {
   if (mainMessageRefusal(shell) !== null) return;
   shell.focusMainMessage();
   shell.beginDraft(m.settingsSoundOwnDraft());
+}
+
+/**
+ * A style like a song (docs/ambient-music.md): Describe your own's ask, its
+ * words naming the song and the tempo and mode the window heard in it, for
+ * the person to change or send. Nothing is sent from here.
+ */
+export function describeLikeSong(name: string, heard: Heard): void {
+  const shell = useShellStore.getState();
+  if (mainMessageRefusal(shell) !== null) return;
+  shell.focusMainMessage();
+  const words = { name, bpm: String(heard.bpm) };
+  shell.beginDraft(
+    heard.minor ? m.shellAmbientLikeSongDraftMinor(words) : m.shellAmbientLikeSongDraftMajor(words),
+  );
+}
+
+/** A song's name from its file's: the name without its extension. */
+export function songName(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  return dot > 0 ? fileName.slice(0, dot) : fileName;
 }
 
 /** A style's name and its line: a shipped style's words, or the person's own. */

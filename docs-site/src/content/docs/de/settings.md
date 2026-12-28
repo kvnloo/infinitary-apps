@@ -163,6 +163,8 @@ Sie ist aus, bis du sie einschaltest.
 Ein Ton-Knopf sitzt direkt vor **Einstellungen** oben im Fenster, ob die Musik an oder aus ist.
 Drück ihn, um die Musik ein- oder auszuschalten; der Schalter **Ambient-Musik** schaltet mit.
 Lass den Zeiger darauf ruhen, und er zeigt den Namen der Musik, die gerade spielt; lass ihn auf dem Namen ruhen oder drück ihn, um einen anderen Stil aus der Liste darunter zu wählen.
+Die Liste endet mit **Wie ein Song von diesem Computer**: Wähl einen Song, und Infinitary hört sein Tempo und ob er in Dur oder Moll steht, und beginnt dann eine Nachricht, die deinen ersten Offizier um einen Stil wie ihn bittet.
+Der Song wird nie abgespielt und verlässt deinen Computer nicht; die Nachricht nennt nur seinen Namen, sein Tempo und Dur oder Moll.
 Auch die Befehlssuche hat **Ambient-Musik abspielen oder stoppen** und **Ambient-Musik auswählen**.
 
 ## Leitfäden {#runbooks}

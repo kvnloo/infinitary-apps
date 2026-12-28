@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { type ElectronApplication, expect, type Page, test } from "@playwright/test";
 import { ACTIONS } from "../../src/shared/actions";
 import * as m from "../../src/shared/i18n/messages.generated";
@@ -435,6 +436,67 @@ test("the sound button's list picks the ambient music by pointer and keys", asyn
     await expect(
       settingRow(page, "ambient-style").getByRole("combobox", { name: m.settingsSoundStyle() }),
     ).toHaveValue("deep-drift");
+  } finally {
+    await close();
+  }
+});
+
+// The ask for a style like a song (docs/ambient-music.md, "A style like a
+// song"): the sound button's list ends with Like a song from this computer,
+// reached by keys, which opens the system's file picker; the window hears the
+// picked song and starts the ask in the message box with its name, tempo and
+// mode, and the song never plays. A file it cannot hear is named on the
+// button instead. What it hears in a song is listen.test.ts's.
+// Data: a fresh profile and a thirty-second fixture of a shipped style
+// (tests/fixtures/sound/README.md). Completion: the message box's words and
+// the button's description. Prerequisites: Electron and the built renderer; no network.
+test("a song from this computer starts the ask for a style like it", async () => {
+  const { page, close } = await launchApp({ withMockProvider: true });
+  const name = page.locator("[data-ambient-style-name]");
+  const list = page.getByRole("menu", { name: m.settingsSoundStyle() });
+  const likeSong = page.locator('[data-ambient-style-option="like-song"]');
+  const song = "tavern-embers";
+  const asks = [m.shellAmbientLikeSongDraftMajor, m.shellAmbientLikeSongDraftMinor].map((ask) =>
+    ask({ name: song, bpm: "BPM" })
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace("BPM", "\\d+"),
+  );
+  try {
+    await focusOn(sound(page), { focusVisible: true });
+    await pressKey(sound(page), "Tab");
+    await expect(name).toBeFocused();
+    await pressKey(name, "ArrowDown");
+    const chosen = page.locator(`[data-ambient-style-option="${DEFAULT_AMBIENT_STYLE}"]`);
+    await expect(chosen).toBeFocused();
+    await pressKey(chosen, "End");
+    await expect(likeSong).toBeFocused();
+    await expect(likeSong).toHaveText(m.shellAmbientLikeSong());
+    await expect(
+      list.getByText(m.shellAmbientLikeSongDescription(), { exact: true }),
+    ).toBeVisible();
+    const picker = page.waitForEvent("filechooser");
+    await pressKey(likeSong, "Enter");
+    await (await picker).setFiles(
+      fileURLToPath(new URL(`../fixtures/sound/${song}.wav`, import.meta.url)),
+    );
+    await expect(promptInput(page)).toBeFocused();
+    await expect(promptInput(page)).toHaveValue(new RegExp(`^(${asks.join("|")})$`));
+    expect(await player(page)).toBe("off");
+
+    await promptInput(page).fill("");
+    await sound(page).hover();
+    await name.hover();
+    await expect(likeSong).toBeVisible();
+    const again = page.waitForEvent("filechooser");
+    await likeSong.click();
+    await (await again).setFiles(
+      fileURLToPath(new URL("../fixtures/sound/README.md", import.meta.url)),
+    );
+    await expect(sound(page)).toHaveAttribute(
+      "aria-description",
+      m.shellAmbientLikeSongUnheard({ name: "README" }),
+    );
+    await expect(promptInput(page)).toHaveValue("");
   } finally {
     await close();
   }

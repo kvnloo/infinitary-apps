@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Como uma música deste computador",
+  "shellAmbientLikeSongDescription": "Seu imediato escreve um estilo no andamento de uma música, maior ou menor. A música nunca toca.",
+  "shellAmbientLikeSongDraftMajor": "Escreva minha própria música ambiente como “{name}”: cerca de {bpm} batidas por minuto, em tom maior. ",
+  "shellAmbientLikeSongDraftMinor": "Escreva minha própria música ambiente como “{name}”: cerca de {bpm} batidas por minuto, em tom menor. ",
+  "shellAmbientLikeSongHearing": "Ouvindo {name}…",
+  "shellAmbientLikeSongUnheard": "Não foi possível ouvir {name}",
   "shellAmbientPlay": "Reproduzir música ambiente",
   "shellAmbientQuiet": "Em silêncio enquanto você fala",
   "shellAmbientStop": "Parar música ambiente",

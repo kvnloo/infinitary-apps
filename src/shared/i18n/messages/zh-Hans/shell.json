@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "像这台电脑上的一首歌",
+  "shellAmbientLikeSongDescription": "你的大副会按一首歌的速度和大小调写一种风格。这首歌不会播放。",
+  "shellAmbientLikeSongDraftMajor": "为我写一段像“{name}”的环境音乐：大约每分钟 {bpm} 拍，大调。",
+  "shellAmbientLikeSongDraftMinor": "为我写一段像“{name}”的环境音乐：大约每分钟 {bpm} 拍，小调。",
+  "shellAmbientLikeSongHearing": "正在听{name}…",
+  "shellAmbientLikeSongUnheard": "无法听出{name}",
   "shellAmbientPlay": "播放环境音乐",
   "shellAmbientQuiet": "说话时静音",
   "shellAmbientStop": "停止环境音乐",

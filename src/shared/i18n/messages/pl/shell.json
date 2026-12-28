@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Jak utwór z tego komputera",
+  "shellAmbientLikeSongDescription": "Twój pierwszy oficer napisze styl w tempie utworu, dur lub moll. Utwór nigdy nie gra.",
+  "shellAmbientLikeSongDraftMajor": "Napisz moją własną muzykę w tle jak „{name}”: około {bpm} uderzeń na minutę, w tonacji durowej. ",
+  "shellAmbientLikeSongDraftMinor": "Napisz moją własną muzykę w tle jak „{name}”: około {bpm} uderzeń na minutę, w tonacji molowej. ",
+  "shellAmbientLikeSongHearing": "Słucham {name}…",
+  "shellAmbientLikeSongUnheard": "Nie udało się posłuchać {name}",
   "shellAmbientPlay": "Włącz muzykę w tle",
   "shellAmbientQuiet": "Cisza, gdy mówisz",
   "shellAmbientStop": "Zatrzymaj muzykę w tle",

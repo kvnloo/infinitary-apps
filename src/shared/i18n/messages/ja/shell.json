@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "このコンピューターの曲に似せる",
+  "shellAmbientLikeSongDescription": "一等航海士が曲のテンポと長調・短調に合わせたスタイルを書きます。曲は再生されません。",
+  "shellAmbientLikeSongDraftMajor": "「{name}」に似た自分だけのアンビエント音楽を書いてください：テンポは1分あたり約{bpm}拍、長調。",
+  "shellAmbientLikeSongDraftMinor": "「{name}」に似た自分だけのアンビエント音楽を書いてください：テンポは1分あたり約{bpm}拍、短調。",
+  "shellAmbientLikeSongHearing": "{name}を聴いています…",
+  "shellAmbientLikeSongUnheard": "{name}を聴き取れませんでした",
   "shellAmbientPlay": "環境音楽を再生",
   "shellAmbientQuiet": "話している間は消音",
   "shellAmbientStop": "環境音楽を停止",

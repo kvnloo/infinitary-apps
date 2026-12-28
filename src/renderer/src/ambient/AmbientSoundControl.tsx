@@ -10,10 +10,13 @@ import { useCardSound } from "../cards/playingSound";
 import { onReducedMotionChange, prefersReducedMotion } from "../character/reducedMotion";
 import { IconButton } from "../design";
 import { readAmbientBands } from "./ambient";
+import { hearFile } from "./listen";
 import {
+  describeLikeSong,
   describeOwnStyle,
   STYLE_GROUPS,
   STYLE_WORDS,
+  songName,
   styleWords,
   useStyleListAsk,
 } from "./styleList";
@@ -142,6 +145,9 @@ export function AmbientSoundControl() {
   const rest = useRef<number | undefined>(undefined);
   const nameRest = useRef<number | undefined>(undefined);
   const leave = useRef<number | undefined>(undefined);
+  const picker = useRef<HTMLInputElement>(null);
+  // The song being heard for a style like it, or the one that could not be.
+  const [song, setSong] = useState<{ name: string; unheard: boolean } | null>(null);
   useEffect(
     () => () => {
       window.clearTimeout(rest.current);
@@ -152,10 +158,25 @@ export function AmbientSoundControl() {
   );
   const open = !dismissed && (rested || focused);
   const listOpen = open && listed;
-  // Closing the pill closes the list with it.
+  // Closing the pill closes the list with it, and a song that could not be
+  // heard is named on the button until the pill has opened and closed again.
+  const unheardSeen = useRef(false);
   useEffect(() => {
     if (!open) setListed(false);
-  }, [open]);
+    if (open && song?.unheard) unheardSeen.current = true;
+    if (!open && unheardSeen.current) {
+      unheardSeen.current = false;
+      setSong(null);
+    }
+  }, [open, song]);
+  const hearSong = async (file: File) => {
+    const name = songName(file.name);
+    unheardSeen.current = false;
+    setSong({ name, unheard: false });
+    const heard = await hearFile(file);
+    setSong(heard ? null : { name, unheard: true });
+    if (heard) describeLikeSong(name, heard);
+  };
   const asked = useStyleListAsk((s) => s.asked);
   useEffect(() => {
     if (!asked) return;
@@ -240,7 +261,15 @@ export function AmbientSoundControl() {
         ref={button}
         label={label}
         {...keys}
-        restWords={error ?? (hushed ? m.shellAmbientQuiet() : undefined)}
+        restWords={
+          error ??
+          (song
+            ? song.unheard
+              ? m.shellAmbientLikeSongUnheard({ name: song.name })
+              : m.shellAmbientLikeSongHearing({ name: song.name })
+            : undefined) ??
+          (hushed ? m.shellAmbientQuiet() : undefined)
+        }
         onClick={() => setMusic(off)}
       >
         <SoundMark off={off} hushed={hushed} silent={volume === 0} />
@@ -285,7 +314,15 @@ export function AmbientSoundControl() {
               />
             </svg>
           </button>
-          {listOpen && <StyleList ref={list} chosen={style} own={own} off={off} />}
+          {listOpen && (
+            <StyleList
+              ref={list}
+              chosen={style}
+              own={own}
+              off={off}
+              onLikeSong={() => picker.current?.click()}
+            />
+          )}
           <span className="ambient-pill-rule" aria-hidden="true" />
           <input
             type="range"
@@ -301,6 +338,21 @@ export function AmbientSoundControl() {
           </span>
         </div>
       </div>
+      {/* Outside the pill, so the picker's answer still arrives once the pill
+          has closed behind the system's dialog. */}
+      <input
+        ref={picker}
+        type="file"
+        accept="audio/*"
+        hidden
+        tabIndex={-1}
+        data-ambient-like-song-picker=""
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void hearSong(file);
+        }}
+      />
     </div>
   );
 }
@@ -322,19 +374,22 @@ function PlayingMark() {
 /**
  * The sound button's style list (docs/ambient-music.md): Settings' groups
  * and names, the line of the style under the pointer or focus at its foot,
- * and Describe your own last. A pick plays at once, turning the music on
- * if it was off, and the list stays open for the next try.
+ * then Describe your own and Like a song from this computer last. A pick
+ * plays at once, turning the music on if it was off, and the list stays
+ * open for the next try.
  */
 function StyleList({
   ref,
   chosen,
   own,
   off,
+  onLikeSong,
 }: {
   ref: React.Ref<HTMLDivElement>;
   chosen: string;
   own: readonly SavedOwnStyle[];
   off: boolean;
+  onLikeSong: () => void;
 }) {
   const setStyle = useShellStore((s) => s.setAmbientStyle);
   const setMusic = useShellStore((s) => s.setAmbientMusic);
@@ -352,7 +407,9 @@ function StyleList({
   const foot =
     shown === DESCRIBE
       ? (refusal ?? m.settingsSoundOwnDescription())
-      : styleWords(shown ?? chosen, own).description;
+      : shown === LIKE_SONG
+        ? (refusal ?? m.shellAmbientLikeSongDescription())
+        : styleWords(shown ?? chosen, own).description;
   const pick = (id: string) => {
     if (id !== chosen) setStyle(id);
     if (off) setMusic(true);
@@ -432,9 +489,25 @@ function StyleList({
       >
         <span>{m.settingsSoundOwnDescribe()}</span>
       </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="ambient-style-row ambient-style-describe"
+        tabIndex={-1}
+        aria-disabled={refusal !== null || undefined}
+        aria-description={refusal ?? undefined}
+        data-ambient-style-option={LIKE_SONG}
+        onPointerEnter={() => setShown(LIKE_SONG)}
+        onClick={() => {
+          if (refusal === null) onLikeSong();
+        }}
+      >
+        <span>{m.shellAmbientLikeSong()}</span>
+      </button>
     </div>
   );
 }
 
-/** The foot's key for Describe your own, never a style's id. */
+/** The foot's keys for Describe your own and Like a song, never a style's id. */
 const DESCRIBE = "describe-own";
+const LIKE_SONG = "like-song";

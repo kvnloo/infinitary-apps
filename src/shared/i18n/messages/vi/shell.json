@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Giống một bài hát trên máy tính này",
+  "shellAmbientLikeSongDescription": "Thuyền phó của bạn viết một phong cách theo nhịp độ của bài hát, trưởng hay thứ. Bài hát không được phát.",
+  "shellAmbientLikeSongDraftMajor": "Viết nhạc nền cho riêng tôi giống “{name}”: khoảng {bpm} nhịp mỗi phút, giọng trưởng. ",
+  "shellAmbientLikeSongDraftMinor": "Viết nhạc nền cho riêng tôi giống “{name}”: khoảng {bpm} nhịp mỗi phút, giọng thứ. ",
+  "shellAmbientLikeSongHearing": "Đang nghe {name}…",
+  "shellAmbientLikeSongUnheard": "Không nghe được {name}",
   "shellAmbientPlay": "Phát nhạc nền",
   "shellAmbientQuiet": "Giảm tiếng khi bạn nói",
   "shellAmbientStop": "Dừng nhạc nền",

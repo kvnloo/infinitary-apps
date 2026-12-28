@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Jako skladba z tohoto počítače",
+  "shellAmbientLikeSongDescription": "Váš první důstojník napíše styl v tempu skladby, dur, nebo moll. Skladba nikdy nehraje.",
+  "shellAmbientLikeSongDraftMajor": "Chci vlastní ambientní hudbu jako „{name}“: asi {bpm} úderů za minutu, v durové tónině. ",
+  "shellAmbientLikeSongDraftMinor": "Chci vlastní ambientní hudbu jako „{name}“: asi {bpm} úderů za minutu, v mollové tónině. ",
+  "shellAmbientLikeSongHearing": "Poslouchám {name}…",
+  "shellAmbientLikeSongUnheard": "{name} se nepodařilo poslechnout",
   "shellAmbientPlay": "Přehrát ambientní hudbu",
   "shellAmbientQuiet": "Ztlumit, když mluvíte",
   "shellAmbientStop": "Zastavit ambientní hudbu",

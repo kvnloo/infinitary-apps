@@ -163,6 +163,8 @@ Elle est désactivée jusqu’à ce que vous l’activiez.
 Un bouton de son se trouve juste avant **Réglages** en haut de la fenêtre, que la musique soit activée ou non.
 Appuyez dessus pour activer ou désactiver la musique ; l’interrupteur **Musique d’ambiance** suit.
 Laissez le pointeur dessus et il affiche le nom de la musique en cours ; laissez-le sur le nom, ou appuyez dessus, pour choisir un autre style dans la liste qui s’ouvre en dessous.
+La liste se termine par **Comme un morceau de cet ordinateur** : choisissez un morceau, et Infinitary écoute son tempo et s’il est en majeur ou en mineur, puis commence un message qui demande à votre second un style qui lui ressemble.
+Le morceau n’est jamais joué et ne quitte pas votre ordinateur ; le message ne nomme que son titre, son tempo et le majeur ou le mineur.
 La recherche de commandes propose aussi **Lire ou arrêter la musique d’ambiance** et **Choisir la musique d’ambiance**.
 
 ## Procédures {#runbooks}

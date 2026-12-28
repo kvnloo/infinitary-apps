@@ -1,4 +1,10 @@
 {
+  "shellAmbientLikeSong": "Как песня с этого компьютера",
+  "shellAmbientLikeSongDescription": "Ваш старпом напишет стиль в темпе песни, в мажоре или миноре. Песня не играет.",
+  "shellAmbientLikeSongDraftMajor": "Напишите для меня фоновую музыку как «{name}»: около {bpm} ударов в минуту, в мажоре. ",
+  "shellAmbientLikeSongDraftMinor": "Напишите для меня фоновую музыку как «{name}»: около {bpm} ударов в минуту, в миноре. ",
+  "shellAmbientLikeSongHearing": "Слушаю {name}…",
+  "shellAmbientLikeSongUnheard": "Не удалось послушать {name}",
   "shellAmbientPlay": "Включить фоновую музыку",
   "shellAmbientQuiet": "Тише, пока вы говорите",
   "shellAmbientStop": "Выключить фоновую музыку",
