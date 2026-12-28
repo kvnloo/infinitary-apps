@@ -19,7 +19,9 @@ Rest the pointer on it or Tab to it, on or off, for its rest pill: the playing s
 The name is the captain's choice for INF-5610 ("Name in the pill").
 Rest on it for half a second, press it, or press ↓ on it, and the style list drops under the pill: the same names and groups as Settings' Style picker, your own styles under Yours, both read from one list (`src/renderer/src/ambient/styleList.ts`).
 A pick plays at once, as a pick in Settings does, and a pick while off turns the music on; the list stays open, so another style is one more pick; a volume change never turns it on.
-The list's foot shows the line of the style under the pointer or focus, the chosen one's otherwise, and its last rows are Describe your own, which starts the ask in the message box as Settings' button does, and Like a song from this computer ("A style like a song" below); Remove stays in Settings, so no pick in the list deletes a style.
+The list's foot shows the line of the style under the pointer or focus, the chosen one's otherwise.
+Its last rows are Describe your own, which starts the ask in the message box as Settings' button does, and Like a song from this computer ("A style like a song" below).
+Remove stays in Settings, so no pick in the list deletes a style.
 By keys, Tab goes from the button to the name, the slider and Settings, and the open list is one Tab stop on the chosen style; ↑, ↓, Home and End move in it, Enter and Space play, and Esc closes the list, then the pill, giving focus back to where each opened.
 The list's height stops 8 px short of the window's foot and scrolls inside.
 The top bar drags the window, and on a Mac a pointer over a drag point leaves the page, so the open pill, the gap before it and the list are marked `-webkit-app-region: no-drag` at the button's full height; once the pill closes, that strip drags the window again (`tests/e2e/dragRegions.ts` reads the regions by Electron's rule).
@@ -128,16 +130,22 @@ The Your own music row below it has Describe your own, which goes home and start
 ## A style like a song
 
 Like a song from this computer, the sound button's list's last row, opens the system's file picker for one sound file.
-The window decodes it at 11,025 Hz, hears its tempo and whether its key is major or minor, and drops it (`src/renderer/src/ambient/listen.ts`); the song never plays and nothing of it is kept.
-Then it starts Describe your own's ask in the message box with the song's name and what it heard, such as "Write my own ambient music like “Harbor lights”: about 66 beats a minute, in a major key.", for the person to change or send; the first mate writes the style from those words alone, as "Your own styles" above says.
-While the window listens, and after a file it cannot hear, the button's description names the song; a file it cannot hear is one larger than 64 MB, one it cannot decode, or one under six seconds or silent.
+The window decodes it at 11,025 Hz, hears its tempo and whether its key is major or minor, and drops it (`src/renderer/src/ambient/listen.ts`).
+The song never plays and nothing of it is kept.
+The window then starts Describe your own's ask in the message box with the song's name and what it heard, for the person to change or send.
+For a file named `Harbor lights.wav`, the ask reads "Write my own ambient music like “Harbor lights”: about 66 beats a minute, in a major key."
+The first mate writes the style from those words alone, as "Your own styles" above says.
+While the window listens, and after a file it cannot hear, the button's description names the song.
+A file it cannot hear is larger than 64 MB, cannot be decoded, is under six seconds long or is silent.
 
 Up to a minute from the song's middle is heard.
-The tempo is the lag at which the sound's growth from moment to moment, read 86 times a second, best repeats, between 40 and 200 beats a minute, a lag nearer 120 beats a minute counted more, as librosa's beat tracker does.
-The mode is the better fit of the notes heard, each counted by the square root of its loudness, against Krumhansl and Kessler's major and minor key profiles over all twelve home notes.
+The tempo is the lag at which the sound's growth from moment to moment best repeats, read 86 times a second, between 40 and 200 beats a minute.
+A lag nearer 120 beats a minute counts more, as in librosa's beat tracker.
+The mode is the better fit of the notes heard against Krumhansl and Kessler's major and minor key profiles, over all twelve home notes; each note counts by the square root of its loudness.
 The home note is heard but never named: the composer only moves a style up or down by it, and a note's name differs by language.
-Both readings are guesses a song can fool, such as half or double its tempo, or a major key for its relative minor, which is why the ask says "about" and waits for the person to send it.
-`listen.test.ts` hears thirty seconds of Fair winds and of Tavern embers, the app's own rendering, at their styles' tempos and scales.
+Both readings are guesses a song can fool, such as half or double its tempo, or a major key for its relative minor.
+So the ask says "about" and waits for the person to send it.
+`listen.test.ts` hears thirty seconds each of Fair winds and Tavern embers, rendered by the app's own player, at their styles' tempos and scales.
 
 ## When it goes quiet
 
