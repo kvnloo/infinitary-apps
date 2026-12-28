@@ -1,0 +1,17 @@
+{
+  "id": "assumption-variants",
+  "kind": "runbook",
+  "name": "Assumption-labeled variants",
+  "description": "Label each option on a decision card by the assumption it changes, what breaks if wrong, and how to test it.",
+  "author": "kvnloo",
+  "repository": "https://github.com/kvnloo/assumption-variants",
+  "repositoryId": 1515417959,
+  "license": "MIT",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "commit": "c2711fedfa90829d9b9519d222430885bb9625ab",
+      "listedOn": "2026-12-28"
+    }
+  ]
+}
