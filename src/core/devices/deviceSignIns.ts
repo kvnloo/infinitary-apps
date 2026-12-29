@@ -232,6 +232,7 @@ export class DeviceSignIns {
         ...(this.takesSavedReset(device.id) ? { savedReset: true } : {}),
         ...(this.takesAutoSavedResets(device.id) ? { autoSavedResets: true } : {}),
         accountSettings: this.takesAccountSettings(device.id),
+        ...(this.takes(device.id, COMPUTER_ACCOUNT_REFUSAL) ? { accountRefusal: true } : {}),
         ...(this.takes(device.id, FORGE_ACCOUNTS) ? { forgeAccounts: true } : {}),
         ...(this.takesModelCheck(device.id) ? { modelCheck: true } : {}),
         signIns: this.narrowed(said?.signIns ?? null),
@@ -1100,7 +1101,11 @@ export class DeviceSignIns {
     if (!this.options.work.inReach(deviceId))
       throw new Error(`${who} is out of reach, so nothing was sent.`);
     if (!listsChange(this.options.work.version(deviceId)?.changes, COMPUTER_ACCOUNT_REFUSAL))
-      throw new Error(`Update Infinitary on ${who} to hold its accounts from here.`);
+      throw new Error(
+        refused
+          ? `Update Infinitary on ${who} to hold its accounts from here.`
+          : `Update Infinitary on ${who} to resume its accounts from here.`,
+      );
     if (!this.said.get(deviceId)?.signIns?.accounts.some((account) => account.id === accountId))
       throw new Error(`${who} has no account with that id. Look in Settings → Intelligence.`);
     try {

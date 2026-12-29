@@ -91,6 +91,11 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "consent",
     "Runs a command the person typed, once, on their Check now; the first mate never runs one",
   ],
+  "inf:accounts:resume-refused": [
+    "consent",
+    // i18n-exempt: an inventory reason the channel parity test reads, never shown
+    "Lifts a provider-refusal hold on the captain's own click in Settings; the first mate never lifts a refusal hold itself",
+  ],
   "inf:quota:opened": [
     "not-a-setting",
     "The person opening Subscriptions, which reads an allowance read only on a press; the asked refresh-usage reads it all",

@@ -136,6 +136,8 @@ export type RowView = {
    * nothing.
    */
   signInLabel?: string;
+  /** The provider is refusing this sign-in: the captain may lift the hold and resume crew work there. */
+  resumeRefused?: true;
   /** A Keychain VALUE refusal: retry the read (may raise the macOS ask). */
   retry: boolean;
   /**
@@ -440,6 +442,8 @@ function withHold(view: RowView, account: AccountView, now: number): RowView {
       view.stateText = CLAUDE_ACCESS_REFUSED_TEXT[account.access];
       view.signInLabel = CLAUDE_ACCESS_TRY_AGAIN_LABEL;
     }
+  } else {
+    view.resumeRefused = true;
   }
   return view;
 }

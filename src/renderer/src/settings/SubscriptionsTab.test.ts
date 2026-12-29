@@ -580,13 +580,31 @@ describe("Subscriptions rowView: a withholding cut-off", () => {
     expect(view.dotLabel).toBe(SUBSCRIPTIONS_WORDS.signedOutHoldLabel);
     expect(view.stateText).toBe(SUBSCRIPTIONS_WORDS.signedOutHoldText);
     expect(view.signIn).toBe(true);
+    expect(view.resumeRefused).toBeUndefined();
   });
 
-  it("shows a refusal without offering Sign in", () => {
+  it("shows a refusal with Resume crew work there and without offering Sign in", () => {
     const view = rowView({ ...account, cutOff: { class: "refused", since: 1 } }, ok, Date.now());
     expect(view.stateText).toBe(SUBSCRIPTIONS_WORDS.refusedHoldText);
     expect(view.signIn).toBe(false);
+    expect(view.resumeRefused).toBe(true);
     expect(view.meters).toHaveLength(1);
+  });
+
+  it("does not offer Resume crew work there on healthy, spent, or paused rows", () => {
+    const now = Date.now();
+    expect(rowView(account, ok, now).resumeRefused).toBeUndefined();
+    expect(
+      rowView(
+        { ...account, cutOff: { class: "no_headroom", since: 1, resetsAt: now + 60_000 } },
+        ok,
+        now,
+      ).resumeRefused,
+    ).toBeUndefined();
+    expect(
+      rowView({ ...account, enabled: false, cutOff: { class: "refused", since: 1 } }, ok, now)
+        .resumeRefused,
+    ).toBeUndefined();
   });
 
   // INF-8330: Claude's "Credit balance is too low" read as "This sign-in is
@@ -602,6 +620,7 @@ describe("Subscriptions rowView: a withholding cut-off", () => {
     expect(view.stateText).toBe("This sign-in's credit balance is too low.");
     expect(view.stateTone).toBe("danger");
     expect(view.signIn).toBe(false);
+    expect(view.resumeRefused).toBe(true);
     expect(view.meters).toHaveLength(1);
   });
 });

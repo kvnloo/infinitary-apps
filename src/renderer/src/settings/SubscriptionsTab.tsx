@@ -684,6 +684,8 @@ export function SubscriptionsTab() {
       editAccount(() => window.infinitary.accounts.rename(account.id, label)),
     setEnabled: (account, enabled) =>
       editAccount(() => window.infinitary.accounts.setEnabled(account.id, enabled)),
+    resumeRefused: (account) =>
+      editAccount(() => window.infinitary.accounts.resumeRefused(account.id)),
     pin: (account) =>
       editAccount(() =>
         window.infinitary.accounts.pin(account.providerId, account.pinned ? null : account.id),

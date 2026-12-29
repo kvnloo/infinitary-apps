@@ -119,6 +119,8 @@ export type SignInsApi = {
     /** With `deviceId`, rename, pause and prefer act on that computer that runs work's own account. */
     rename: (accountId: string, label: string, deviceId?: string) => Promise<{ ok: true }>;
     setEnabled: (accountId: string, enabled: boolean, deviceId?: string) => Promise<{ ok: true }>;
+    /** Ends a provider-refusal hold on an account; with `deviceId`, on that computer that runs work. */
+    resumeRefused: (accountId: string, deviceId?: string) => Promise<{ ok: true }>;
     pin: (providerId: string, accountId: string | null, deviceId?: string) => Promise<{ ok: true }>;
     /** Keep going on credits once the allowance is spent (docs/quota.md), on or off. */
     /** With `deviceId`, the account is that computer that runs work's own. */

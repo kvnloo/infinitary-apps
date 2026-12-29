@@ -13,6 +13,7 @@ type AccountHandlers = {
     | "inf:accounts:remove"
     | "inf:accounts:rename"
     | "inf:accounts:set-enabled"
+    | "inf:accounts:resume-refused"
     | "inf:accounts:keep-going"
     | "inf:accounts:use-on"
     | "inf:accounts:pin"
@@ -38,6 +39,7 @@ export const CHANGES_THERE: Partial<Record<string, number>> = {
   "inf:accounts:use-saved-resets": 2,
   "inf:accounts:rename": 2,
   "inf:accounts:set-enabled": 2,
+  "inf:accounts:resume-refused": 1,
   "inf:accounts:pin": 2,
   "inf:accounts:remove": 1,
   "inf:models:check": 1,
@@ -70,6 +72,12 @@ export function accountHandlers(services: CoreServices): AccountHandlers {
     },
     "inf:accounts:set-enabled": async (accountId, enabled, deviceId) => {
       await at(deviceId).set({ kind: "set-enabled", accountId, enabled });
+      return { ok: true as const };
+    },
+    "inf:accounts:resume-refused": async (accountId, deviceId) => {
+      await at(deviceId).set({ kind: "refusal", accountId, refused: false });
+      services.supervisor.reconcileCutOffs();
+      void services.supervisor.watch.sweepGates(Date.now());
       return { ok: true as const };
     },
     "inf:accounts:keep-going": async (accountId, on, deviceId) => {

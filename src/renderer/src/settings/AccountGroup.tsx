@@ -61,6 +61,8 @@ export type AccountActions = {
   newCode: (flow: SignInView) => Promise<unknown>;
   rename: (account: AccountView, label: string) => Promise<unknown>;
   setEnabled: (account: AccountView, enabled: boolean) => Promise<unknown>;
+  /** Ends a provider-refusal hold on the account so crew work may run there again. */
+  resumeRefused?: (account: AccountView) => Promise<unknown>;
   pin: (account: AccountView) => Promise<unknown>;
   keepGoing: (account: AccountView) => Promise<unknown>;
   remove: (account: AccountView) => Promise<unknown>;
@@ -179,6 +181,7 @@ export function AccountGroup({
     return subscribeSignInFlight(read);
   }, []);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [resumingRefused, setResumingRefused] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ accountId: string; error: string } | null>(null);
   const [choice, setChoice] = useState<ProviderView | null>(null);
   // The account a one-at-a-time provider's switch confirm asks about, by id.
@@ -255,6 +258,14 @@ export function AccountGroup({
       return;
     }
     add(provider, connectMethods(provider)[0] ?? "api_key");
+  };
+  const resumeRefused = (account: AccountView) => {
+    const action = actions.resumeRefused;
+    if (!action || resumingRefused === account.id) return;
+    setResumingRefused(account.id);
+    void edit(account, () => action(account)).finally(() =>
+      setResumingRefused((current) => (current === account.id ? null : current)),
+    );
   };
   const rename = (account: AccountView, label: string) => {
     const trimmed = label.trim();
@@ -371,6 +382,12 @@ export function AccountGroup({
               }
               onDisconnect={() => void edit(account, () => actions.remove(account))}
               onSignIn={() => signIn(account)}
+              {...(actions.resumeRefused
+                ? {
+                    onResumeRefused: () => resumeRefused(account),
+                    resumingRefused: resumingRefused === account.id,
+                  }
+                : {})}
               {...(account.providerId === ANTIGRAVITY_PROVIDER_ID && !oneAccount
                 ? { onSignInAnother: () => signIn(account, { another: true }) }
                 : {})}

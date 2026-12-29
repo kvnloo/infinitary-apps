@@ -280,6 +280,16 @@ export const signInChannels = {
     request: z.tuple([z.string(), z.boolean(), DEVICE]),
     response: okSchema,
   },
+  // Ends a provider-refusal hold on an account on the captain's click in
+  // Settings -> Intelligence (`settings-resume-refused-account`): a second
+  // element names the computer that runs work whose own account it is.
+  "inf:accounts:resume-refused": {
+    effect: "change",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([z.string().min(1).max(256), DEVICE]),
+    response: okSchema,
+  },
   // Keep going on credits (docs/quota.md): the account's switch, on or off.
   // A third element names the computer that runs work whose own account it
   // is (`computer-keep-going`), where the switch is saved.

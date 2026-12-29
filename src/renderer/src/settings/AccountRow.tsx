@@ -235,6 +235,7 @@ export type AccountOff = {
   savedReset?: string;
   autoResets?: string;
   reader?: string;
+  resumeRefused?: string;
 };
 
 /** A row's mono tag beside its name: the first mate's account, or its allowance reader. */
@@ -271,6 +272,8 @@ export function AccountRow({
   onDisconnect,
   onSignIn,
   onSignInAnother,
+  onResumeRefused,
+  resumingRefused = false,
   onRetry,
   onShowModels,
   onResetSlots,
@@ -309,6 +312,9 @@ export function AccountRow({
   onSetEnabled: (enabled: boolean) => void;
   onDisconnect: () => void;
   onSignIn: () => void;
+  /** Lifts a provider-refusal hold so crew work may run on this account again; absent where unsupported. */
+  onResumeRefused?: () => void;
+  resumingRefused?: boolean;
   /**
    * Signs in with another account of the provider's, skipping the sign-in
    * its program already holds (Antigravity's "Sign in with another Google
@@ -660,6 +666,19 @@ export function AccountRow({
               pendingLabel={m.settingsSubscriptionsConnecting()}
             >
               {view.signInLabel ?? m.settingsSubscriptionsSignIn()}
+            </Button>
+          )}
+          {view.resumeRefused && onResumeRefused && (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-resume-refused={account.id}
+              onClick={onResumeRefused}
+              off={Boolean(off.resumeRefused)}
+              note={off.resumeRefused}
+              pending={resumingRefused}
+            >
+              {m.cardCrewRefusedResume()}
             </Button>
           )}
           {view.retry && onRetry && (

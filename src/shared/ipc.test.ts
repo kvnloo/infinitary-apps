@@ -557,6 +557,7 @@ describe("ipc contract", () => {
       "inf:accounts:pin",
       "inf:accounts:remove",
       "inf:accounts:rename",
+      "inf:accounts:resume-refused",
       "inf:accounts:set-enabled",
       "inf:accounts:sign-in",
       "inf:accounts:use-on",

@@ -112,6 +112,7 @@ function computerActions(
     rename: (account, label) => window.infinitary.accounts.rename(account.id, label, deviceId),
     setEnabled: (account, enabled) =>
       window.infinitary.accounts.setEnabled(account.id, enabled, deviceId),
+    resumeRefused: (account) => window.infinitary.accounts.resumeRefused(account.id, deviceId),
     pin: (account: AccountView) =>
       window.infinitary.accounts.pin(
         account.providerId,
@@ -444,6 +445,7 @@ function ComputerGroup({
             ...(device.savedReset && device.flows ? {} : { savedReset: update }),
             ...(device.autoSavedResets && device.flows ? {} : { autoResets: update }),
             ...(device.allowanceReader ? {} : { reader: update }),
+            ...(device.accountRefusal ? {} : { resumeRefused: update }),
           }}
           {...(device.signIns
             ? {

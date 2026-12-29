@@ -320,6 +320,7 @@ async function setHere(options: HomeComputerOptions, change: AccountChange): Pro
     case "refusal":
       if (change.refused) vault.noteCutOff(change.accountId, { class: "refused" });
       else vault.tryAgain(change.accountId);
+      modelsChanged(upkeep);
       return;
     case "remove":
       return removeHere(options, change.accountId);

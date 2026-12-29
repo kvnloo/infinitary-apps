@@ -448,3 +448,72 @@ describe("the note under a computer that is not in reach", () => {
     expect(note({ reach: "in-reach", updating: true })).toContain(">updating<");
   });
 });
+
+describe("refused account row in Settings -> Intelligence (#3321)", () => {
+  const baseAccount: AccountView = {
+    id: "acct-refused",
+    providerId: "anthropic-claude",
+    kind: "subscription_oauth",
+    label: "Work Claude",
+    enabled: true,
+    pinned: false,
+    connected: true,
+    createdAt: 1,
+  };
+
+  const renderRow = (
+    account: AccountView,
+    extra: { onResumeRefused?: () => void; off?: { resumeRefused?: string } } = {},
+  ) =>
+    renderToStaticMarkup(
+      <AccountRow
+        account={account}
+        providerName="Claude"
+        isFlagship={false}
+        hasModels={false}
+        renaming={false}
+        signingIn={false}
+        refreshing={false}
+        onStartRename={noop}
+        onRename={noop}
+        onCancelRename={noop}
+        onTogglePin={noop}
+        onSetEnabled={noop}
+        onDisconnect={noop}
+        onSignIn={noop}
+        onShowModels={noop}
+        onResetSlots={noop}
+        {...extra}
+      />,
+    );
+
+  it("shows the held state and Resume crew work there button when a refusal hold stands", () => {
+    const html = renderRow(
+      { ...baseAccount, cutOff: { class: "refused", since: 1 } },
+      { onResumeRefused: noop },
+    );
+    expect(html).toContain('data-hold="refused"');
+    expect(html).toContain('data-resume-refused="acct-refused"');
+    expect(html).toContain("This sign-in is being refused.");
+    expect(html).toContain("Resume crew work there");
+  });
+
+  it("dims Resume crew work there with an update note when a work computer lacks refusal support", () => {
+    const html = renderRow(
+      { ...baseAccount, cutOff: { class: "refused", since: 1 } },
+      { onResumeRefused: noop, off: { resumeRefused: "Update Infinitary there" } },
+    );
+    expect(html).toContain('data-resume-refused="acct-refused"');
+    expect(html).toContain("Update Infinitary there");
+  });
+
+  it("omits Resume crew work there on healthy or signed-out rows", () => {
+    expect(renderRow(baseAccount, { onResumeRefused: noop })).not.toContain("data-resume-refused");
+    expect(
+      renderRow(
+        { ...baseAccount, cutOff: { class: "signed_out", since: 1 } },
+        { onResumeRefused: noop },
+      ),
+    ).not.toContain("data-resume-refused");
+  });
+});

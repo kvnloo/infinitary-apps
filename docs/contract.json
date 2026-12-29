@@ -37060,6 +37060,9 @@
             "accountSettings": {
               "type": "boolean"
             },
+            "accountRefusal": {
+              "type": "boolean"
+            },
             "forgeAccounts": {
               "type": "boolean"
             },
@@ -68950,6 +68953,40 @@
         "items": false,
         "minItems": 2,
         "maxItems": 3
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "inf:accounts:resume-refused": {
+      "effect": "change",
+      "reach": "views",
+      "request": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 2
       },
       "response": {
         "type": "object",
@@ -229486,6 +229523,9 @@
               "type": "boolean"
             },
             "accountSettings": {
+              "type": "boolean"
+            },
+            "accountRefusal": {
               "type": "boolean"
             },
             "forgeAccounts": {

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "settings-resume-refused-account",
+      "kind": "fix",
+      "title": "Resume a held refused account directly from Settings",
+      "body": "After choosing Keep it held on a provider-refusal card, Settings → Intelligence now shows a Resume crew work there button on the held account row so you can lift the hold directly without disconnecting the account.",
+      "area": "subscriptions",
+      "noPicture": "Adds the existing Resume crew work there button inline on held account rows in Settings → Intelligence.",
+      "noDocsSite": "Bug fix adding the missing inline resume action for existing refused-account holds; no docs-site change needed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -833,6 +833,8 @@ export const deviceSignInsSchema = z.object({
    * means it does not, so those items stay dim.
    */
   accountSettings: z.boolean().optional(),
+  /** Whether this computer holds and resumes its own accounts' refusals (`computer-account-refusal`). */
+  accountRefusal: z.boolean().optional(),
   /**
    * It keeps several accounts on one code host (the contract change
    * `forge-accounts`), and its home signs each in and out by its key.

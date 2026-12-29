@@ -1094,6 +1094,12 @@ export function createApi(ipc: BridgeIpc, electron: BridgeElectron): FirstmateAp
             ? invoke("inf:accounts:set-enabled", accountId, enabled, deviceId)
             : invoke("inf:accounts:set-enabled", accountId, enabled),
         ),
+      resumeRefused: (accountId, deviceId) =>
+        readableRequest("inf:accounts:resume-refused", () =>
+          deviceId
+            ? invoke("inf:accounts:resume-refused", accountId, deviceId)
+            : invoke("inf:accounts:resume-refused", accountId),
+        ),
       pin: (providerId, accountId, deviceId) =>
         readableRequest("inf:accounts:pin", () =>
           deviceId
