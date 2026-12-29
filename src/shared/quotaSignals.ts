@@ -266,6 +266,13 @@ export function scopeSignals(input: {
   };
 }
 
+/**
+ * Prefix of the synthetic window `heldReadings` lays over a reading for a
+ * standing per-model hold (`AccountView.modelHolds`): exact model id, never
+ * substring-matched and never mixed into account-wide bounds or UI meters.
+ */
+export const HELD_MODEL_WINDOW_PREFIX = "held-model:";
+
 /** Overage and extra-usage windows: credits past the plan, which bound none of its allowance. */
 export function boundsNothing(windowId: string): boolean {
   return windowId.includes("overage") || windowId.includes("extra_usage");
@@ -304,6 +311,10 @@ export function classifyProviderWindows(
     const id = window.id;
     if (boundsNothing(id)) {
       excluded.push(window);
+      continue;
+    }
+    if (id.startsWith(HELD_MODEL_WINDOW_PREFIX)) {
+      addScoped(id, window);
       continue;
     }
     const modelMatch = id.match(/^model:(.+?)(?::\d+[a-z]+)?$/);

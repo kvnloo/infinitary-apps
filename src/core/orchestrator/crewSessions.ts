@@ -341,7 +341,9 @@ export class CrewSessions {
     if (this.core.disposed()) throw new Error("This computer is stopping.");
     spec.projectFilesSkipped = (files) => noteSkippedProjectFiles(this.core, task.id, files);
     beforeOpen?.(spec.model);
-    const session = await factory.open(await opening());
+    const openSpec = await opening();
+    if (openSpec !== spec) beforeOpen?.(openSpec.model);
+    const session = await factory.open(openSpec);
     if (spec.personalResources)
       await notePersonalRead(this.core, task.id, crewmate.machineId, !spec.noClaudePluginSkills);
     // Unopenable: the backend could not take the recorded conversation, or

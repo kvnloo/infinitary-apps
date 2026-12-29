@@ -4,11 +4,12 @@ import { type CrewSpeed, SPEED_FRESH_MS } from "@shared/crewSpeed";
 import { isCustomApiProvider } from "@shared/customApi";
 import type { ReasoningCapabilities } from "@shared/modelSlots";
 import { type QuotaProviderView, type QuotaWindowView, servedModelKey } from "@shared/quota";
+import { HELD_MODEL_WINDOW_PREFIX } from "@shared/quotaSignals";
 import { type ComputerSignIns, type DeviceSignIns, signInPlace } from "@shared/signIns";
 import { withheldModelsOf } from "../computers/accountChoice";
 import { readingNow } from "../computers/accountFacts";
 import type { QuotaCatalogModel } from "../quota/auth";
-import { allowanceRowProviderOf, buildModelsCatalog } from "../quota/catalog";
+import { allowanceRowProviderOf, buildModelsCatalog, routingRow } from "../quota/catalog";
 import type { RoutingPool } from "./router";
 
 /**
@@ -276,11 +277,7 @@ export function computerPool(
   }
   const offered = [...listed.filter((model) => accounts.has(model.provider)), ...extra];
   const quota = readingNow(signIns?.quota, nowMs);
-  const readings = heldReadings(
-    quota?.providers ?? [],
-    serving.filter((account) => !choice.serves(account)),
-    nowMs,
-  );
+  const readings = heldReadings(quota?.providers ?? [], serving, nowMs);
   const catalog = buildModelsCatalog(
     offered,
     readings,
@@ -293,7 +290,7 @@ export function computerPool(
   return {
     available: offered.map((model) => ({ provider: model.provider, id: model.id })),
     catalog,
-    ...(quota ? { readings } : {}),
+    ...(quota || readings.length > 0 ? { readings } : {}),
     accounts,
     place: who,
     note: `${who}'s own sign-ins (${providers.length > 0 ? providers.join(", ") : "none"}): ${count}`,
@@ -415,35 +412,81 @@ export function heldReadings(
   nowMs: number,
 ): QuotaProviderView[] {
   const holds = new Map<string, number | undefined>();
+  const modelHolds = new Map<string, { model: string; resetsAt: number }[]>();
   for (const account of held) {
     const cutOff = standingCutOff(account, nowMs);
-    if (cutOff?.class === "no_headroom") holds.set(account.id, cutOff.resetsAt);
+    if (cutOff?.class === "no_headroom") {
+      holds.set(account.id, cutOff.resetsAt);
+      continue;
+    }
+    const standing = (account.modelHolds ?? []).filter((hold) => hold.resetsAt > nowMs);
+    if (standing.length > 0) modelHolds.set(account.id, standing);
   }
-  if (holds.size === 0) return [...readings];
+  if (holds.size === 0 && modelHolds.size === 0) return [...readings];
   const window = (resetsAt: number | undefined): QuotaWindowView => ({
     id: HELD_SPENT_WINDOW,
     label: HELD_SPENT_WINDOW,
     percentRemaining: 0,
     ...(resetsAt !== undefined ? { resetsAtMs: resetsAt } : {}),
   });
+  const modelWindows = (
+    entries: readonly { model: string; resetsAt: number }[],
+  ): QuotaWindowView[] =>
+    entries.map((entry) => ({
+      id: `${HELD_MODEL_WINDOW_PREFIX}${entry.model}`,
+      label: HELD_SPENT_WINDOW,
+      percentRemaining: 0,
+      resetsAtMs: entry.resetsAt,
+    }));
   const laid = readings.map((row): QuotaProviderView => {
-    if (!row.accountId || !holds.has(row.accountId)) return row;
-    // A held account never serves, on credits or otherwise, until the hold
-    // ends, as it never did while it was left out of the pool; a reading
-    // that is stale or failed bounds nothing, so only the hold does.
-    const { keepGoingOnCredits: _credits, ...rest } = row;
+    if (!row.accountId) return row;
+    if (holds.has(row.accountId)) {
+      // A held account never serves, on credits or otherwise, until the hold
+      // ends, as it never did while it was left out of the pool; a reading
+      // that is stale or failed bounds nothing, so only the hold does.
+      const { keepGoingOnCredits: _credits, ...rest } = row;
+      const read = row.status === "ok" && !row.stale ? row.windows : [];
+      return {
+        ...rest,
+        status: "ok",
+        stale: false,
+        windows: [...read, window(holds.get(row.accountId))],
+      };
+    }
+    const perModel = modelHolds.get(row.accountId);
+    if (!perModel) return row;
+    const extra = modelWindows(perModel);
+    // Keep a held Claude renewal row's staleness marker intact so routingRow still
+    // narrows its own windows and records heldReadingAt while adding the held model.
+    if (row.stale && routingRow(row, nowMs)) {
+      return { ...row, windows: [...row.windows, ...extra] };
+    }
     const read = row.status === "ok" && !row.stale ? row.windows : [];
     return {
-      ...rest,
+      ...row,
       status: "ok",
       stale: false,
-      windows: [...read, window(holds.get(row.accountId))],
+      windows: [...read, ...extra],
     };
   });
   const read = new Set(readings.flatMap((row) => (row.accountId ? [row.accountId] : [])));
   for (const account of held) {
     const quotaId = allowanceRowProviderOf(account.providerId);
-    if (!holds.has(account.id) || read.has(account.id) || !quotaId) continue;
+    if (read.has(account.id) || !quotaId) continue;
+    if (holds.has(account.id)) {
+      laid.push({
+        provider: quotaId,
+        label: account.label,
+        accountId: account.id,
+        accountLabel: account.label,
+        status: "ok",
+        stale: false,
+        windows: [window(holds.get(account.id))],
+      });
+      continue;
+    }
+    const perModel = modelHolds.get(account.id);
+    if (!perModel) continue;
     laid.push({
       provider: quotaId,
       label: account.label,
@@ -451,7 +494,7 @@ export function heldReadings(
       accountLabel: account.label,
       status: "ok",
       stale: false,
-      windows: [window(holds.get(account.id))],
+      windows: modelWindows(perModel),
     });
   }
   return laid;

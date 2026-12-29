@@ -184,6 +184,26 @@ export class CrewTurns {
       this.afterTurn(task);
       return;
     }
+    // A spent-allowance hold that arrived while dependencies installed holds
+    // the brief on the lane instead of sending the first turn to a held model.
+    const standing = this.core.options.tasks.get(task.id);
+    if (
+      this.core.ladder.heldBy({
+        id: task.id,
+        accountId: task.accountId ?? standing?.accountId ?? null,
+        deviceId: standing?.deviceId ?? null,
+      })?.cutOff.class === "no_headroom"
+    ) {
+      this.core.options.inbox.reparkUndelivered(task.turn.takeRows());
+      task.turn.rest();
+      this.core.options.tasks.turns.setActivity(task.id, "idle");
+      this.core.ladder.checkCutOffs();
+      this.turnEnded(task.id);
+      this.core.facts.broadcastCrewCounts();
+      this.turnOver(task.id);
+      this.afterTurn(task);
+      return;
+    }
     await this.runTurn(task, briefText(brief), inboxIds, images);
   }
 

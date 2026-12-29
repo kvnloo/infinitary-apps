@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "recheck-allowance-before-opening-start",
+      "kind": "fix",
+      "title": "Prepared task starts no longer open on a model whose allowance ran out",
+      "body": "When a model's allowance runs out while a task's start is still being prepared, Infinitary now checks the standing hold again right before opening the conversation and either switches to another model with room or waits for the reset and says so.",
+      "area": "crewmates",
+      "noPicture": "No visual UI change; the start re-checks allowance before opening a session.",
+      "noDocsSite": "Bug fix matching existing allowance-hold behavior; no docs-site change needed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -15,7 +15,6 @@ import {
   isFolderRepair,
   isFolderWork,
   isPullRepair,
-  levelDefaultReasoning,
   type WorkShape,
 } from "@shared/routingPolicy";
 import { CUT_OFF_REFUSED, CUT_OFF_SIGNED_OUT } from "../accounts/credentialHealth";
@@ -29,7 +28,6 @@ import { localYesRefusalOf } from "../policy/localYes";
 import { KIND_SOURCE, kindEstablished } from "../routing/kindClassifier";
 import { legacyShapeFromDifficulty, tierFor } from "../routing/policy";
 import { type RouteResult, requiresReasoningWait } from "../routing/router";
-import { isDowngrade } from "../routing/routingEngine";
 import { OpenReads } from "../session/openReads";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
@@ -57,7 +55,7 @@ import {
 import { unnamedBackgroundWork } from "./jobWakes";
 import { lostComputer, lostStartLine, lostTwiceReason, type StartStep } from "./lostStarts";
 import { namedModelDiffers, namedModelServed } from "./namedModel";
-import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
+import { heldForPremium, PremiumUnasked } from "./premiumHold";
 import { heldForGo, keepAskedGo } from "./readyGo";
 import { ReasoningHolds } from "./reasoningHolds";
 import { RequestedStarts } from "./requestedStarts";
@@ -66,6 +64,11 @@ import { RoomRetries } from "./roomRetries";
 import { sourceCommitHere, sourcesPutAway } from "./sourceCommit";
 import { heldForSourceHome, SourceNotHome, stopForSourceHome } from "./sourceHomeHold";
 import { noModelHere, noModelThere, SpentStarts } from "./spentStarts";
+import {
+  openModelForStart,
+  ReasoningWaitBeforeOpen,
+  type StartRouteOptions,
+} from "./startOpenHold";
 import { StartFailure, StartSettle, startFailureReason } from "./startSettle";
 import { StartsBehind } from "./startsBehind";
 import { computerLeftOutWake, namedModelWaitWake, systemWaitWake } from "./startWakes";
@@ -461,6 +464,10 @@ export class CrewStarts {
     attachments?: readonly AttachmentRef[];
     /** A start the captain asked for: its brief makes a mark the host set theirs (`captainStarts`). */
     captainStart?: boolean;
+    /** Routing preferences (review avoidance, pictures) kept in case the model is re-checked before open. */
+    route?: StartRouteOptions;
+    /** Start past a reasoning wait (`update_task start_now` or accepted fallback). */
+    ignoreAsk?: boolean;
   }): Promise<{ taskId: string; crewmate: string }> {
     const { taskId, title, brief } = spec;
     if (spec.repoId) await this.core.hostOps.projectChange?.inspect(spec.repoId);
@@ -505,6 +512,12 @@ export class CrewStarts {
     const personal = live ? this.core.options.personal : undefined;
     const machine = this.core.facts.machineOf(taskId);
     const placed = machine !== LOCAL_MACHINE_ID;
+    const target = placed ? machine : null;
+    // A model whose every serving account already held it when routed binds
+    // that account so its lane waits (docs/quota.md, "Which account serves");
+    // a hold that arrives after routing (before or during start preparation)
+    // re-checks before opening.
+    const modelHeldAtRoute = spec.routed?.modelHeldAtRoute === true;
     // Before any order of the start reaches that computer (`TaskStarts.beginStay`).
     this.core.options.tasks.starts.beginStay(taskId, record?.deviceId ?? null);
     // A folder repair (INF-549) works in its project's own folder, as the
@@ -702,94 +715,34 @@ export class CrewStarts {
         );
       }
       cwd ??= task.workspace?.cwd ?? "";
-      const routed = spec.routed;
-      const routedModel = routed?.choice;
-      // Routing placed it on no model here: a model its user named that this
-      // Mac's account-less runtime serves is the one it runs on.
-      const namedHere = record?.shape?.override_model_id?.trim();
-      const accountless = namedHere
-        ? this.core.placement.accountlessNamed(namedHere, machine, routed)
-        : undefined;
-      // Never silently downgrade intelligence (P7): a task served from a
-      // lesser bucket than it called for says so in the feed.
-      if (routed?.servedBucket && isDowngrade(routed.bucket, routed.servedBucket)) {
-        this.core.options.broadcastEvent({
-          type: "firstmate_note",
-          text: downgradeLine(title, routed.servedBucket, routed),
-        });
-      }
-      // The account-selection step (broker phase 4): one rule on every computer
-      // picks the account serving the routed model, a placed task's among that
-      // computer's own, never this Mac's; while its sign-ins are unread, placement's stands.
-      const selectingAccount = routedModel
-        ? this.core.options.accounts?.selectForSpawn(
-            taskId,
-            routedModel.provider,
-            { model: routedModel.id },
-            placed ? machine : null,
-          )
-        : undefined;
-      const picked =
-        selectingAccount instanceof Promise ? await selectingAccount : selectingAccount;
-      const unread =
-        placed &&
-        picked === undefined &&
-        (await this.core.options.machines?.signInsOf(machine).catch(() => null)) == null;
-      const accountId = unread ? spec.placementAccount : picked;
-      if (
-        routedModel &&
-        !placed &&
-        this.core.options.accounts &&
-        !accountId &&
-        this.core.options.accountlessServes?.(routedModel) !== true
-      ) {
-        throw new Error(
-          "No eligible account can serve the selected model now. Check your accounts and their allowance in Settings → Intelligence.",
-        );
-      }
-      if (accountId) task.accountId = accountId;
-      // Care must be stamped before opening the session: its first request
-      // already carries the model's chosen effort.
-      const rigor = this.core.briefs.deriveRigor(taskId);
-      const servedLevel = routed?.servedBucket ?? routed?.bucket ?? "medium";
-      // The captain's word on this task's effort outranks the model's
-      // Settings choice, which outranks the level's default. Read as the
-      // record stands now, as the requested speed is, never from the copy
-      // taken before the working copy was prepared.
-      const chosenReasoning = routedModel
-        ? (this.core.options.tasks.get(taskId)?.shape?.override_reasoning ??
-          this.core.options.router?.reasoningChoice?.(routedModel, servedLevel))
-        : undefined;
-      // A task with no project elsewhere merges into this Mac's default workspace.
-      const workspaceRepoDir =
-        task.workspace?.repoDir ??
-        repoDir ??
-        (elsewhere ? await this.core.options.workspace.ensureDefaultRepo() : "");
-      // A close during the workspace lookup must not send an open to another computer.
-      this.core.sessions.endIfLetGo(task);
-      step = "conversation";
-      const session = await this.core.sessions.openCrewmate(
-        task,
-        {
+      const { session, routed, routedModel, accountless, accountId, workspaceRepoDir } =
+        await openModelForStart({
+          core: this.core,
+          task,
           taskId,
-          machineId: machine,
-          ...(rigor === "quick" && !chosenReasoning ? { quick: true } : {}),
+          title,
+          brief,
           cwd,
-          ...(routedModel ? { model: routedModel } : accountless ? { model: accountless } : {}),
-          ...(routedModel
-            ? {
-                thinkingLevel: chosenReasoning ?? levelDefaultReasoning(servedLevel),
-              }
-            : {}),
-          ...this.core.toolHooks.crewmateHooks(task, personal),
-        },
-        accountId,
-        undefined,
-        undefined,
-        // The captain may have placed the part's model at premium while its
-        // working copy, account and session were prepared: read last, at the open.
-        (model) => stopUnaskedPremium(this.core, taskId, model),
-      );
+          machine,
+          target,
+          personal,
+          record,
+          routed: spec.routed,
+          modelHeldAtRoute,
+          fallbackAccount: spec.placementAccount,
+          attachments: spec.attachments,
+          route: spec.route,
+          ignoreAsk: spec.ignoreAsk,
+          runsIn,
+          queuedShape: (row) => this.queuedShape(row),
+          resolveWorkspaceRepoDir: async () =>
+            task.workspace?.repoDir ??
+            repoDir ??
+            (elsewhere ? await this.core.options.workspace.ensureDefaultRepo() : ""),
+          onStepConversation: () => {
+            step = "conversation";
+          },
+        });
       task.session = session;
       // An effort named after the start read it waits for this first turn's end.
       this.core.moves.efforts.opened(taskId, task);
@@ -1023,7 +976,10 @@ export class CrewStarts {
         caught instanceof ForgeAuthRequiredError || caught instanceof OrganizationBlocksError;
       // Its answer named the task, or the captain started it from the
       // backlog: the working copy stays for the start that tries again.
-      const held = caught instanceof PremiumUnasked || caught instanceof SourceNotHome;
+      const held =
+        caught instanceof PremiumUnasked ||
+        caught instanceof SourceNotHome ||
+        caught instanceof ReasoningWaitBeforeOpen;
       const keep = !forge && !held && (spec.asked || spec.backlog);
       if (spec.fresh && !forge && !keep && !backInLine && !held && !updateFirst) {
         await this.core.sessions.cleanupFailedSpawn(task);
@@ -1051,6 +1007,13 @@ export class CrewStarts {
           heldForSourceHome(this.core, taskId, now, false, caught.wait);
         else if (now && caught instanceof PremiumUnasked)
           heldForPremium(this.core, taskId, now, false, caught.wait);
+        else if (now && caught instanceof ReasoningWaitBeforeOpen)
+          this.reasoning.holdForReasoning(
+            taskId,
+            now.title,
+            gateFacts(liveGate(now)).allowance,
+            caught.routed,
+          );
         return { taskId, crewmate: "queued" };
       }
       if (updateFirst) {
@@ -1587,6 +1550,8 @@ export class CrewStarts {
           ? { attachments: options.message.attachments }
           : {}),
         ...(options.message?.files.length ? { messageFiles: options.message.files } : {}),
+        ...(images ? { route: { images } } : {}),
+        ...(ignoreAsk ? { ignoreAsk } : {}),
       });
       if (start.crewmate === "queued") {
         // Its next start carries this one's routing authorization.

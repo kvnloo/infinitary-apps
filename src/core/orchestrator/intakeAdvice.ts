@@ -200,6 +200,7 @@ export class IntakeAdvice {
       routed,
       fresh: true,
       messageFiles: files,
+      route,
     });
     const label = servedLabel(this.options.router, this.host.runtime(taskId));
     nameOpenedModel(tasks, this.host.cards, REVIEW_ADVICE, at, taskId, label);

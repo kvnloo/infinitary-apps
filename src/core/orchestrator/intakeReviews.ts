@@ -296,6 +296,7 @@ export class IntakeReviews {
         routed,
         fresh: true,
         ...(input.behind ? { asked: true } : {}),
+        route,
       });
     // The answer names the version assigned, and whether the builder holds
     // edits not yet committed, which the review cannot see (INF-3141).
@@ -502,6 +503,7 @@ export class IntakeReviews {
         fresh: true,
         ...(input.behind ? { asked: true } : {}),
         messageFiles: files,
+        route,
       });
     const opened = () => {
       const label = servedLabel(this.options.router, this.host.runtime(taskId));

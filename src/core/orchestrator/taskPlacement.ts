@@ -236,9 +236,19 @@ export class TaskPlacement {
     }
     return router.inOrder(async () => {
       const options = await router.prepare({ ...route, ...(pool ? { pool } : {}) });
-      const routed = decideHeld(router, taskId, prompt, shape, options, (bucket) =>
+      const decided = decideHeld(router, taskId, prompt, shape, options, (bucket) =>
         this.host.heldModel(machine ?? LOCAL_MACHINE_ID, bucket),
       );
+      const modelHeldAtRoute = Boolean(
+        decided.choice &&
+          this.options.accounts?.onlyHeld?.(
+            taskId,
+            decided.choice.provider,
+            decided.choice.id,
+            machine,
+          ) === true,
+      );
+      const routed = modelHeldAtRoute ? { ...decided, modelHeldAtRoute: true as const } : decided;
       // A review created after routing becomes visible before the next work read.
       publish?.(routed);
       return routed;

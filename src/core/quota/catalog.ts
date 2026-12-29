@@ -5,6 +5,7 @@ import { allowanceProviderOf, answersOnCredits } from "@shared/quota";
 import {
   allowanceSpent,
   compareSpendRank,
+  HELD_MODEL_WINDOW_PREFIX,
   providerScopes,
   type ScopeSignals,
 } from "@shared/quotaSignals";
@@ -111,16 +112,34 @@ function modelScope(
   provider: QuotaProviderView,
   nowMs: number,
   modelId?: string,
-): ScopeSignals | undefined {
+): { scope: ScopeSignals; heldModel: boolean } | undefined {
   const view = providerScopes(provider, nowMs);
   if (modelId) {
+    const held = view.scopes.find(
+      (candidate) => candidate.scope === `${HELD_MODEL_WINDOW_PREFIX}${modelId}`,
+    );
     const match = view.scopes.find(
       (candidate) =>
         candidate.scope.startsWith("model:") && scopeAppliesToModel(candidate.scope, modelId),
     );
-    if (match) return match;
+    if (held) {
+      if (
+        !match ||
+        match.effectivePercentRemaining === undefined ||
+        match.effectivePercentRemaining > 0
+      )
+        return { scope: held, heldModel: true };
+      const heldReset = scopeResetOf(provider, held, nowMs);
+      const matchReset = scopeResetOf(provider, match, nowMs);
+      const chosen =
+        matchReset !== undefined && (heldReset === undefined || matchReset > heldReset)
+          ? match
+          : held;
+      return { scope: chosen, heldModel: true };
+    }
+    if (match) return { scope: match, heldModel: false };
   }
-  return view.allModels;
+  return view.allModels ? { scope: view.allModels, heldModel: false } : undefined;
 }
 
 /** When the least headroom resets, or when the last spent bound with a known future reset does. */
@@ -131,8 +150,8 @@ export function limitingResetOf(
 ): number | undefined {
   const row = routingRow(provider, nowMs);
   if (!row) return undefined;
-  const scope = modelScope(row, nowMs, modelId);
-  return scope ? scopeResetOf(row, scope, nowMs) : undefined;
+  const resolved = modelScope(row, nowMs, modelId);
+  return resolved ? scopeResetOf(row, resolved.scope, nowMs) : undefined;
 }
 
 function scopeResetOf(
@@ -201,8 +220,9 @@ export function effectiveFromProvider(
 ): EffectiveView {
   const row = routingRow(provider, nowMs);
   if (!row) return {};
-  const scope = modelScope(row, nowMs, modelId);
-  if (!scope) return {};
+  const resolved = modelScope(row, nowMs, modelId);
+  if (!resolved) return {};
+  const { scope, heldModel } = resolved;
   // The pace label keeps the pre-existing display ladder over the scope's
   // own windows (ahead - the conserve signal - outranks the rest).
   const scopeWindowIds = new Set(scope.boundedBy);
@@ -232,6 +252,7 @@ export function effectiveFromProvider(
         : { lastsThroughReset: false }),
     ...(scope.effectivePercentRemaining !== undefined &&
     scope.effectivePercentRemaining <= 0 &&
+    !heldModel &&
     answersOnCredits(row)
       ? { onCredits: true as const }
       : {}),

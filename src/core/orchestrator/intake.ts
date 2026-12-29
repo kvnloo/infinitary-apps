@@ -20,7 +20,7 @@ import { NOTHING_SPAWNED, type ReviewAssigned } from "../pi/crewTools";
 import { programShape } from "../program/programRunner";
 import { START_DIRECTION_UNSET } from "../prompts/startDirection";
 import { tierFor } from "../routing/policy";
-import type { RouteResult } from "../routing/router";
+import type { RouteOptions, RouteResult } from "../routing/router";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskLinkType } from "../storage/taskLinkStore";
 import type { TaskGate, TaskRecord, TaskStartPolicy } from "../storage/taskRecords";
@@ -117,6 +117,7 @@ export type TaskIntakeHost = {
     asked?: boolean;
     messageFiles?: readonly MessageFile[];
     attachments?: readonly AttachmentRef[];
+    route?: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images">;
   }): Promise<{ taskId: string; crewmate: string }>;
   /** Start a recorded row behind the first mate's answer (`CrewStarts.startBehind`). */
   startBehind(

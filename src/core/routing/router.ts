@@ -91,6 +91,12 @@ export type RouteResult = {
    * a failed start names it (`spentStartError`).
    */
   spent?: SpentAllowance;
+  /**
+   * Set at route time when every serving account for `choice` already held
+   * that model (docs/quota.md, "Which account serves"), so deferred starts
+   * still distinguish pre-existing holds from holds that arrive after routing.
+   */
+  modelHeldAtRoute?: true;
 };
 
 /** A model a withheld account would serve, with why it is withheld (`withheldModelsOf`). */
