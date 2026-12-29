@@ -28,6 +28,7 @@ const keptPageSchema = z.object({
   served: z
     .object({
       folder: z.string().min(1),
+      fallbackFolder: z.string().min(1).optional(),
       origin: z.string().min(1),
       captains: z.literal(true).optional(),
     })

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "preview-opens-working-copy-before-merge",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Project page previews open the task's working copy before merge",
+      "body": "When a crewmate offers a browser button to open an HTML page from its project before the work is merged, clicking it now serves the proposed page and its relative assets from the task's working copy rather than the older copy in the main project folder. Once the working copy is removed after merge, clicking the button, reloading an open preview, or pressing Open again falls back cleanly to the merged page in the main project folder under the same path and symlink safeguards.",
+      "noPicture": "This changes which folder a project page preview serves before merge; the card button and task browser look the same.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1464,6 +1464,10 @@ export class HomeBrowsers {
    * (docs/task-browser.md, "A page from the project"): the project folder is
    * this Mac's, so only a browser here opens it.
    */
+  workingCopy(taskId: string): string | undefined {
+    return this.there.holds(taskId) ? undefined : this.local.workingCopy(taskId);
+  }
+
   async openPage(
     taskId: string,
     page: ProjectPage,

@@ -261,6 +261,9 @@ export class CardBrowserActions {
       );
     }
     const here = projectPageFile(record.worktreeDir, path, "your working copy");
+    if ("refusal" in here && !here.missing) {
+      throw new Error(`Card refused: ${here.refusal}`);
+    }
     const there = "file" in here ? here : projectPageFile(folder, path);
     if ("refusal" in here && "refusal" in there) {
       throw new Error(

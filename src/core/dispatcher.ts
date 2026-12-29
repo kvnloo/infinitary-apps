@@ -112,7 +112,7 @@ import { createUpdateHold } from "./update/updateHold";
 import { homeViewWindows, pickerAt, type ViewWindows } from "./viewWindows";
 import { firstCommitNotSignedLine } from "./workspace/firstCommit";
 import { projectRefused } from "./workspace/forgeAuth";
-import { projectPageFile } from "./workspace/projectPage";
+import { resolveProjectPage } from "./workspace/projectPage";
 
 /**
  * Who asks the core: the captain or Firstmate (`ActionActor`), or a paired
@@ -878,12 +878,17 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       const record = services.tasks.get(page.taskId);
       const repo = record?.repoId ? services.repos.get(record.repoId) : undefined;
       if (!repo) return { refusal: "This page's project is no longer in Settings → Projects." };
-      const found = projectPageFile(repo.path, page.path);
+      const found = resolveProjectPage(
+        services.browsers?.workingCopy?.(page.taskId),
+        repo.path,
+        page.path,
+      );
       if ("refusal" in found) return { refusal: found.refusal };
       if (services.browserDisabled?.(page.taskId)) return { refusal: browserPolicyResult().text };
       if (!services.browsers) return { refusal: NO_TASK_BROWSERS };
       const opened = await services.browsers.openPage(page.taskId, {
-        folder: repo.path,
+        folder: found.folder,
+        ...(found.fallbackFolder ? { fallbackFolder: found.fallbackFolder } : {}),
         path: page.path,
       });
       return opened.ok ? { browser: opened.handle } : { refusal: opened.text };

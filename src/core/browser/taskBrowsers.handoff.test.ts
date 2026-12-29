@@ -5,6 +5,7 @@ import { type FakePage, harness } from "../../../tests/helpers/taskBrowserStandI
 import { HERE } from "../../shared/deviceNames";
 import { FORM_RESEND, type HostLoadOutcome } from "../host";
 import { NOTHING_CHANGED_LINE } from "./changes";
+import { keptPagesIn } from "./keptPages";
 import { type BrowserNode, REF_FROM_BEFORE_HANDBACK } from "./outline";
 import type { ProjectServer } from "./projectServer";
 import { FORM_RESEND_CAPTAIN_WORDS, TASK_BROWSER_IDLE_MS } from "./taskBrowsers";
@@ -440,17 +441,24 @@ describe('a page from the project (docs/task-browser.md, "A page from the projec
   const FOLDER = "/Users/someone/projects/meteor-run";
 
   function folderServers(refuse: () => boolean = () => false) {
-    const served: { folder: string; origin: string; closed: boolean }[] = [];
-    const serve = async (folder: string): Promise<ProjectServer> => {
+    const served: {
+      folder: string;
+      fallbackFolder?: string;
+      origin: string;
+      closed: boolean;
+    }[] = [];
+    const serve = async (folder: string, fallbackFolder?: string): Promise<ProjectServer> => {
       if (refuse()) throw new Error("no port to listen on");
       const record = {
         folder,
+        ...(fallbackFolder ? { fallbackFolder } : {}),
         origin: `http://127.0.0.1:${41_000 + served.length}`,
         closed: false,
       };
       served.push(record);
       return {
         folder,
+        ...(fallbackFolder ? { fallbackFolder } : {}),
         origin: record.origin,
         close: () => {
           record.closed = true;
@@ -591,6 +599,60 @@ describe('a page from the project (docs/task-browser.md, "A page from the projec
     });
     expect(browsers.fact("t1")).toMatchObject({ state: "open", control: "captain" });
     expect(pages[0]?.effects.at(-1)).toBe("load http://localhost:5173/");
+  });
+
+  it("carries a working copy's fallback project folder through openPage, server replacement, Close page, and kept-page restart (#3371)", async () => {
+    const WORKTREE = "/Users/someone/.infinitary/worktrees/t1";
+    const keptDir = scratchDir("infinitary-kept-page-fallback-");
+    const kept = keptPagesIn(() => keptDir);
+    const { served, serve } = folderServers();
+    const { browsers } = harness({ serve, keptPages: kept });
+
+    const opened = await browsers.openPage("t1", {
+      folder: WORKTREE,
+      fallbackFolder: FOLDER,
+      path: "game/index.html",
+    });
+    if (!opened.ok) throw new Error(opened.text);
+    expect(served).toEqual([
+      { folder: WORKTREE, fallbackFolder: FOLDER, origin: "http://127.0.0.1:41000", closed: false },
+    ]);
+
+    // Same folder and fallbackFolder reuses the existing server.
+    await browsers.openPage("t1", {
+      folder: WORKTREE,
+      fallbackFolder: FOLDER,
+      path: "game/about.html",
+    });
+    expect(served).toHaveLength(1);
+
+    // Switching to the main folder after merge replaces the server.
+    await browsers.openPage("t1", { folder: FOLDER, path: "game/index.html" });
+    expect(served).toEqual([
+      { folder: WORKTREE, fallbackFolder: FOLDER, origin: "http://127.0.0.1:41000", closed: true },
+      { folder: FOLDER, origin: "http://127.0.0.1:41001", closed: false },
+    ]);
+
+    // Opening with fallback again, closing, and reopening in a fresh TaskBrowsers instance preserves fallbackFolder.
+    const openedAgain = await browsers.openPage("t1", {
+      folder: WORKTREE,
+      fallbackFolder: FOLDER,
+      path: "game/index.html",
+    });
+    if (!openedAgain.ok) throw new Error(openedAgain.text);
+    expect(await browsers.returnControl("t1", openedAgain.handle)).toEqual({ ok: true });
+    expect(kept.read("t1")?.served).toMatchObject({
+      folder: WORKTREE,
+      fallbackFolder: FOLDER,
+      captains: true,
+    });
+
+    const afterRestart = folderServers();
+    const restarted = harness({ serve: afterRestart.serve, keptPages: kept });
+    expect(await restarted.browsers.reopen("t1")).toEqual({ ok: true });
+    expect(afterRestart.served).toEqual([
+      { folder: WORKTREE, fallbackFolder: FOLDER, origin: "http://127.0.0.1:41000", closed: false },
+    ]);
   });
 });
 

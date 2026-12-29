@@ -15,7 +15,15 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { DECLINE_ACTION_ID } from "@shared/cardLeave";
 import { LIVE_ATTACHMENT_LABEL_MAX, MERGE_NOT_NOW_ID } from "@shared/cards";
@@ -248,6 +256,35 @@ describe("a page from the project on a crewmate's card", () => {
       "Card refused: browser_page opens a page from your task's project, and this task has no project. Emit the card without browser_page.",
     );
     expect(h.own()).toEqual([]);
+  });
+
+  it("refuses a symlink in the task's working copy even when the main project folder holds a real file (#3371)", async () => {
+    const crewmate = fakeCrewmate();
+    const h = setup(crewmate, { browsers: taskBrowser() });
+    seedProject(h.db, {
+      id: "game-proj",
+      name: "game-proj",
+      path: projectWithPage(),
+      delivery: "local-only",
+    });
+    const { taskId } = await h.supervisor.intake.commission({
+      title: "Build a small game",
+      intent: intentOf("build a small game I can play"),
+      repoId: "game-proj",
+    });
+    await tick();
+    const emitCard = bindTool(EMIT_CARD_TOOL, h.specs.at(-1) as CrewmateSpec);
+    const record = h.tasks.get(taskId);
+    if (!record?.worktreeDir) throw new Error("expected a task working copy");
+    const outside = scratchDir("infinitary-page-outside-");
+    writeFileSync(join(outside, "secret.html"), "<h1>secret</h1>");
+    mkdirSync(join(record.worktreeDir, "game"), { recursive: true });
+    symlinkSync(join(outside, "secret.html"), join(record.worktreeDir, "game", "index.html"));
+
+    await expect(
+      emitCard.run({ ...PLAY, browser_button: "Play", browser_page: "game/index.html" }),
+    ).rejects.toThrow("goes through a link in your working copy");
+    expect(h.supervisor.cards.snapshot().filter((card) => card.taskId === taskId)).toEqual([]);
   });
 });
 

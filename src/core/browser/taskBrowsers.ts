@@ -82,7 +82,7 @@ import { PageOutages } from "./pageOutages";
 import { type BrowserWatchWants, PageFeed, PLAIN_WATCH, togetherWants } from "./pagePictures";
 import { startAfterOpen, startBeforeOpen, startMissing } from "./pageStartSteps";
 import { pagePlaces } from "./places";
-import { type ProjectServer, serveProjectFolder } from "./projectServer";
+import * as projectServer from "./projectServer";
 import { SavedSignInGrants } from "./savedSignInGrants";
 import { SiteAsks } from "./siteAsks";
 import type {
@@ -233,10 +233,7 @@ export class TaskBrowsers {
   /** A task's last browser, stopped, as the captain reads it until the app quits. */
   private readonly ended = new Map<string, Extract<TaskBrowserFact, { state: "stopped" }>>();
   /** The project folder a task's stopped browser served, so Open again serves it afresh. */
-  private readonly endedServers = new Map<
-    string,
-    Pick<ProjectServer, "folder" | "origin"> & { captains?: true }
-  >();
+  private readonly endedServers = new Map<string, projectServer.ServedProject>();
   /**
    * The signed-in sites each task may use, site to entry id, kept from its
    * last browser's stop until the captain's Stop browser or the task's close
@@ -871,7 +868,7 @@ export class TaskBrowsers {
           text: m.cardBrowserFullPress({ count: this.max, number: browserCountWord(this.max) }),
         };
       }
-      const server = cancelled() ? undefined : await this.serveFolder(page.folder);
+      const server = cancelled() ? undefined : await this.serveFolder(page);
       if (cancelled()) {
         server?.close();
         return browserPolicyResult();
@@ -898,9 +895,12 @@ export class TaskBrowsers {
     });
   }
 
-  private async serveFolder(folder: string): Promise<ProjectServer | undefined> {
+  private async serveFolder(target: projectServer.ServedTarget) {
     try {
-      return await (this.options.serve ?? serveProjectFolder)(folder);
+      return await (this.options.serve ?? projectServer.serveProjectFolder)(
+        target.folder,
+        target.fallbackFolder,
+      );
     } catch {
       return undefined;
     }
@@ -911,7 +911,7 @@ export class TaskBrowsers {
     browser: Browser,
     page: ProjectPage,
     cancelled: () => boolean,
-    given?: ProjectServer,
+    given?: projectServer.ProjectServer,
   ): Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }> {
     const stopped = () => this.browsers.get(taskId) !== browser || browser.control !== "captain";
     const stoppedResult = {
@@ -924,8 +924,9 @@ export class TaskBrowsers {
     }
     let server = given;
     if (!server) {
-      if (browser.server?.folder === page.folder) server = browser.server;
-      else server = await this.serveFolder(page.folder);
+      server = projectServer.sameServedProject(browser.server, page)
+        ? browser.server
+        : await this.serveFolder(page);
     }
     if (cancelled() || stopped()) {
       if (server !== browser.server) server?.close();
@@ -1012,6 +1013,11 @@ export class TaskBrowsers {
     return this.keys;
   }
 
+  /** The task's working copy folder on this computer, if any. */
+  workingCopy(taskId: string): string | undefined {
+    return this.options.workingCopy?.(taskId);
+  }
+
   /** A page this computer serves with no saved start for it: emit_card says so in one line. */
   unstarted(taskId: string): boolean {
     const served = this.browsers.get(taskId)?.server ?? this.endedServers.get(taskId);
@@ -1081,7 +1087,7 @@ export class TaskBrowsers {
             session: this.session,
             generation: browser.generation,
           },
-          ...(browser.server ? { served: this.servedOf(browser) } : {}),
+          ...(browser.server ? { served: projectServer.servedProject(browser) } : {}),
           ...(saved?.size ? { saved: Object.fromEntries(saved) } : {}),
         });
       }
@@ -1516,7 +1522,7 @@ export class TaskBrowsers {
     browser.feed = undefined;
     if (browser.server) {
       browser.server.close();
-      if (why) this.endedServers.set(taskId, this.servedOf(browser));
+      if (why) this.endedServers.set(taskId, projectServer.servedProject(browser));
     } else if (why) this.endedServers.delete(taskId);
     // A second page first; the first page's close ends an empty context's
     // site data, while a kept page's close leaves the kept profile as it is.
@@ -1570,18 +1576,6 @@ export class TaskBrowsers {
     for (const taskId of woken) {
       this.options.onSlotFree?.(taskId, { once: `browser-slot-free:${stopped}` });
     }
-  }
-
-  /** The project folder a browser's page serves, as Open again needs it. */
-  private servedOf(browser: Browser): Pick<ProjectServer, "folder" | "origin"> & {
-    captains?: true;
-  } {
-    const server = browser.server as ProjectServer;
-    return {
-      folder: server.folder,
-      origin: server.origin,
-      ...(browser.captains ? { captains: true as const } : {}),
-    };
   }
 
   /**
@@ -1654,7 +1648,7 @@ export class TaskBrowsers {
     const served = this.endedServers.get(taskId);
     const server =
       served && ended.url.startsWith(`${served.origin}/`)
-        ? await this.serveFolder(served.folder)
+        ? await this.serveFolder(served)
         : undefined;
     if (cancelled() || this.endedOf(taskId) !== ended) {
       server?.close();

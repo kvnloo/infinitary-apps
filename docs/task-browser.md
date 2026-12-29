@@ -1212,13 +1212,21 @@ Finding is `projectFile` (`src/core/workspace/projectPage.ts`): the folder is re
 The card's chrome draws the door as the browser's other door is drawn (`CardAttachment`, `src/renderer/src/cards/`): the micro label, the path and `opens in this task's browser`, and the label as a button.
 Its click asks `inf:cards:open-page` with the card's id alone, a core request every view may ask: the page opens in the task's browser on the first mate's computer, where the project folder is, and the view watches it there.
 On a computer that controls the first mate, the button is marked off with the reason while changes are off (`docs/view.md`, "A task's browser on a view").
-The core reads the path off the card's own attachment, checks the page again in the project's folder as Settings → Projects holds it now, and asks `TaskBrowsers.openPage`, which answers the browser it opened for the view to open on.
+The core reads the path off the card's own attachment,
+checks the task's working copy first while it exists and falls back to the project's folder as Settings → Projects holds it now (`resolveProjectPage`,
+`src/core/workspace/projectPage.ts`),
+and asks `TaskBrowsers.openPage`,
+which answers the browser it opened for the view to open on.
 A refusal comes back in words the strip shows in place of the path until the next click.
 The click answers nothing: it runs no effect, places no gate and leaves the card and its merge as they were, so a note carrying it never holds its task open and still opens the page after the task closed.
 
 `TaskBrowsers.openPage` serves the project folder on a loopback address of its own (`serveProjectFolder`, `src/core/browser/projectServer.ts`) and registers its origin on the browser like one the crewmate opened, so every other request keeps the rules above.
 The server answers only GET and HEAD, only to a request that names its own address as its host, and only for a file `projectFile` finds in the folder at that moment, so a file merged after the page opened is there on the next load; it closes with the browser.
-It never opens the working copy's file, so before the work is merged the page is the project's current one or not there yet.
+While the task's working copy exists on disk,
+the server serves the page and its relative assets strictly from the working copy so the captain can review proposed changes before merge;
+once the working copy is removed,
+clicks,
+reloads and Open again fall back to serving the merged page from the main project folder under the same path and symlink checks.
 A browser the task's crewmate has open is taken first, exactly as Take control takes it, then loads the page; Return control hands it back as usual.
 With none open - stopped, never opened, or its task closed - a fresh browser starts with the captain in control from the start.
 It is the captain's own: its fact says so (`own`), its task's close leaves it running (only the task's removal stops it), and Open again starts it as the captain's again from a fresh server.

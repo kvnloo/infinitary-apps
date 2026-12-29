@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname } from "node:path";
-import { projectFile } from "../workspace/projectPage";
+import { projectFileOrFallback } from "../workspace/projectPage";
 
 /**
  * A project folder served to one task browser (docs/task-browser.md, "A page
@@ -19,8 +19,35 @@ export type ProjectServer = {
   /** `http://127.0.0.1:<port>`: where the folder's files are. */
   origin: string;
   folder: string;
+  /** Project folder to serve once a task's working copy folder is gone (#3371). */
+  fallbackFolder?: string;
   close: () => void;
 };
+
+export type ServedTarget = Pick<ProjectServer, "folder" | "fallbackFolder">;
+
+/** The project folder a stopped browser served, so Open again serves it afresh. */
+export type ServedProject = ServedTarget & { origin: string; captains?: true };
+
+export function sameServedProject(
+  server: ProjectServer | undefined,
+  target: ServedTarget,
+): boolean {
+  return server?.folder === target.folder && server.fallbackFolder === target.fallbackFolder;
+}
+
+export function servedProject(owner: {
+  server?: ProjectServer;
+  captains?: boolean;
+}): ServedProject {
+  const server = owner.server as ProjectServer;
+  return {
+    folder: server.folder,
+    ...(server.fallbackFolder ? { fallbackFolder: server.fallbackFolder } : {}),
+    origin: server.origin,
+    ...(owner.captains ? { captains: true as const } : {}),
+  };
+}
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -60,7 +87,10 @@ function requestedPath(rawUrl: string | undefined): string | undefined {
   }
 }
 
-export function serveProjectFolder(folder: string): Promise<ProjectServer> {
+export function serveProjectFolder(
+  folder: string,
+  fallbackFolder?: string,
+): Promise<ProjectServer> {
   return new Promise((resolve, reject) => {
     let host = "";
     const server = createServer((request, response) => {
@@ -73,7 +103,7 @@ export function serveProjectFolder(folder: string): Promise<ProjectServer> {
         return done(405, "Only pages and their files are served here.");
       }
       const path = requestedPath(request.url);
-      const found = path ? projectFile(folder, path) : undefined;
+      const found = path ? projectFileOrFallback(folder, path, fallbackFolder) : undefined;
       if (!found || "refusal" in found) return done(404, found?.refusal ?? "Not found.");
       response.writeHead(200, {
         "Content-Type":
@@ -93,6 +123,7 @@ export function serveProjectFolder(folder: string): Promise<ProjectServer> {
       resolve({
         origin: `http://${host}`,
         folder,
+        ...(fallbackFolder ? { fallbackFolder } : {}),
         close: () => {
           server.close();
           server.closeAllConnections();

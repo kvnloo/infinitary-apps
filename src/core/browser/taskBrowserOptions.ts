@@ -112,7 +112,7 @@ export type TaskBrowsersOptions = {
   /** The time, injected so a test drives which cookies are still alive. */
   now?: () => number;
   /** Serves a project folder for a page the captain opens; the real loopback server when absent. */
-  serve?: (folder: string) => Promise<ProjectServer>;
+  serve?: (folder: string, fallbackFolder?: string) => Promise<ProjectServer>;
   /**
    * Where each task's stopped page is kept, so a restart reads it as a
    * stopped browser Open again can start (docs/task-browser.md, "After a
@@ -174,7 +174,7 @@ export type BrowserSlotFree = {
  * (docs/task-browser.md, "A page from the project"): the project folder and
  * the HTML file's path inside it.
  */
-export type ProjectPage = { folder: string; path: string };
+export type ProjectPage = { folder: string; fallbackFolder?: string; path: string };
 
 /** The captain handed a task's browser back: what its crewmate's one wake says. */
 export type BrowserReturned = {
