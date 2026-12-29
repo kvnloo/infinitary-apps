@@ -588,8 +588,20 @@ describe("who a batch's commit can credit", () => {
       "41898282+github-actions[bot]@users.noreply.github.com",
       "49699333+dependabot[bot]@users.noreply.github.com",
       "198982749+Copilot@users.noreply.github.com",
+      "group_42_bot_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4@noreply.gitlab.com",
+      "123-group_42_bot_A1B2C3D4@users.noreply.git.acme.de",
+      "project_7_bot_deadbeef@noreply.git.acme.de",
+      "99-project_7_bot_deadbeef@users.noreply.gitlab.com",
+      "project_7_bot@noreply.gitlab.com",
+      "99-group_42_bot2@users.noreply.git.acme.de",
     ];
-    const kept = ["583231+octocat@users.noreply.github.com", "alice@meter.dev"];
+    const kept = [
+      "583231+octocat@users.noreply.github.com",
+      "1-john_smith@users.noreply.gitlab.com",
+      "42-project_lead@users.noreply.git.acme.de",
+      "group_42_bot_deadbeef@acme.de",
+      "alice@meter.dev",
+    ];
     expect(passedOver.filter(creditable)).toEqual([]);
     expect(kept.filter(creditable)).toEqual(kept);
   });

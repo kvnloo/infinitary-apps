@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "gitlab-token-bot-batch-credit",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Batch commits credit people instead of GitLab access token bots",
+      "body": "When a branch has an earlier commit from a GitLab group or project access token bot and a commit from a person, batch commits now pass over the GitLab token bot address (both `noreply.<host>` and `users.noreply.<host>`) and name the person as the commit's author, matching how GitHub bot accounts are handled.",
+      "noPicture": "This changes only the git author and Co-authored-by trailers written on combined batch commits, not any app screen.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

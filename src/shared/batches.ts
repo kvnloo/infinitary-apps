@@ -1334,8 +1334,16 @@ export function creditable(email: string): boolean {
     (local.endsWith("[bot]") || /^(\d+\+)?copilot$/.test(local))
   )
     return false;
+  // GitLab's address for a group or project access token's bot user, on gitlab.com or self-managed
+  // hosts: `group_<id>_bot_<hex>@noreply.<host>` or `<uid>-group_<id>_bot_<hex>@users.noreply.<host>`
+  // (and the same forms for `project_<id>_bot`, including older bots without `_<hex>`).
+  if (domain.startsWith("noreply.") && GITLAB_TOKEN_BOT_LOCAL.test(local)) return false;
+  if (domain.startsWith("users.noreply.") && GITLAB_TOKEN_BOT_USERS_LOCAL.test(local)) return false;
   return !RESERVED_ENDINGS.some((ending) => domain.endsWith(ending));
 }
+
+const GITLAB_TOKEN_BOT_LOCAL = /^(?:group|project)_\d+_bot(?:\d+|_[0-9a-f]+)?$/;
+const GITLAB_TOKEN_BOT_USERS_LOCAL = /^(?:\d+-)?(?:group|project)_\d+_bot(?:\d+|_[0-9a-f]+)?$/;
 
 /** The addresses AI coding tools write in a commit's `Co-authored-by` line or as its author. */
 const MODEL_ADDRESSES: readonly string[] = ["noreply@anthropic.com", "cursoragent@cursor.com"];

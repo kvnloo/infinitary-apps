@@ -527,4 +527,42 @@ describe("the credit check after a batch merged", () => {
     });
     expect(lost.size).toBe(0);
   });
+
+  it("passes over GitLab group and project token bots so a person who committed later becomes author (#3464)", async () => {
+    const at = host();
+    run(at.work, "checkout", "--quiet", "-B", "fm/task-parser", "origin/main");
+    commitAs(
+      at,
+      {
+        name: "Group Token Bot",
+        email: "123-group_42_bot_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4@users.noreply.git.acme.de",
+      },
+      "fix(parser): initial commit under group token bot",
+      { "src/parser.ts": "// first\n" },
+    );
+    commitAs(
+      at,
+      {
+        name: "Project Token Bot",
+        email: "project_7_bot_deadbeef@noreply.git.acme.de",
+      },
+      "fix(parser): second commit under project token bot",
+      { "src/parser.ts": "// second\n" },
+    );
+    commitAs(at, ALICE, "fix(parser): follow-up by person", { "src/parser.ts": "// third\n" });
+    const parser = approved(at, "task-parser");
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [parser],
+      at: AT,
+    });
+
+    expect(result.members[0]?.credit).toEqual({ author: ALICE, coAuthors: [] });
+    const commit = written(at, result.head);
+    expect(commit.author).toBe("Alice Moreno <alice@meter.dev>");
+    expect(commit.message).not.toContain("Co-authored-by:");
+    expect(commit.message).not.toContain("bot");
+  });
 });
