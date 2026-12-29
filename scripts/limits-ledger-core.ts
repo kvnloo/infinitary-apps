@@ -1150,6 +1150,16 @@ export const CORE_LIMITS: Record<string, Record<string, LimitEntry>> = {
       "the oldest wake or restart Activity was never told of leaves the file; guard.log keeps its line",
     ),
   },
+  "src/core/placed/scopeHolders.ts": {
+    MAX_CGROUP_DEPTH: physical(
+      "systemd task slices nest one scope level deep; deeper trees stop at the cap so a synthetic or malformed cgroup walk cannot loop",
+    ),
+  },
+  "src/core/tasks/leftoverPrograms.ts": {
+    MAX_SCOPE_PASSES: physical(
+      "any non-exempt process still spawning in the task's scopes after three teardown passes is recorded as surviving on the timeline and kept in leftovers.json for a later cleanup look",
+    ),
+  },
   "src/core/cardLinks/linkPreview.ts": {
     POST_TITLE_MAX: outside("the share service refuses a longer title for a link's preview; a longer name is cut with an ellipsis, so share under a shorter one"),
     POST_DESCRIPTION_MAX: outside("the share service refuses a longer description for a link's preview; the app's own sentences are far below it"),

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "linux-close-ends-systemd-scope-orphans",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Linux task close now ends orphaned programs left in the task's systemd scopes",
+      "body": "When a task closes on a Linux computer using systemd crew scopes, Infinitary now sweeps and ends orphaned programs still running in that task's scopes even when they work outside the task's working copy or temporary folder, while preserving kept jobs, other open tasks' runs, and shared virtual machines or container runtimes. Any scope program that survives is recorded on the task's timeline.",
+      "noPicture": "This fixes Linux process cleanup behind the scenes without changing any view.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

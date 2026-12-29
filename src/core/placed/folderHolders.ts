@@ -54,7 +54,7 @@ export const HOLDER_GRACE_MS = 5000;
 const KILL_WAIT_MS = 2000;
 const POLL_MS = 100;
 /** A Mac's birth stamp counts whole seconds. */
-const BIRTH_PRECISION_MS = 1000;
+export const BIRTH_PRECISION_MS = 1000;
 
 /**
  * The open files of this user's programs as lsof lists them on a Mac
@@ -174,7 +174,7 @@ function windowsHolders(
 }
 
 /** The app's own process, its ancestors and every program it started: never a leftover. */
-function ownFamily(
+export function ownFamily(
   rows: readonly ProcessReading[],
   appPid: number,
   protectDescendants: boolean,
@@ -265,15 +265,15 @@ function unreadable(pass: { failed?: string }): HoldersReading {
   return { status: "unreadable", why: pass.failed ?? "the process table could not be read" };
 }
 
-/** The program's birth now, or undefined once it is gone or a zombie. */
-async function birthOf(
-  pid: number,
+/** Living programs' births now by pid, or null when the table cannot be read. */
+async function birthsOf(
   read: () => Promise<ProcessReading[] | null>,
-): Promise<string | undefined | null> {
+): Promise<Map<number, string> | null> {
   const rows = await read();
   if (!rows) return null;
-  const row = rows.find((candidate) => candidate.pid === pid);
-  return row && !row.exited ? row.started : undefined;
+  const births = new Map<number, string>();
+  for (const row of rows) if (!row.exited) births.set(row.pid, row.started);
+  return births;
 }
 
 function signal(pid: number, name: NodeJS.Signals): "sent" | "gone" | "refused" {
@@ -285,22 +285,130 @@ function signal(pid: number, name: NodeJS.Signals): "sent" | "gone" | "refused" 
   }
 }
 
-async function goneWithin(
-  holder: FolderHolder,
+async function waitForExit(
+  holders: readonly FolderHolder[],
+  pending: number[],
+  outcomes: Map<number, ProgramOutcome["outcome"]>,
+  doneOutcome: "ended" | "killed",
   ms: number,
   wait: (ms: number) => Promise<void>,
   read: () => Promise<ProcessReading[] | null>,
-): Promise<boolean> {
+): Promise<number[]> {
+  let remaining = pending;
   const until = Date.now() + ms;
   for (;;) {
-    const birth = await birthOf(holder.pid, read);
-    if (birth !== null && birth !== holder.started) return true;
-    if (Date.now() >= until) return false;
+    const births = await birthsOf(read);
+    if (births !== null) {
+      const still: number[] = [];
+      for (const index of remaining) {
+        const holder = holders[index];
+        if (!holder || births.get(holder.pid) !== holder.started) outcomes.set(index, doneOutcome);
+        else still.push(index);
+      }
+      remaining = still;
+      if (remaining.length === 0) return [];
+    }
+    if (Date.now() >= until) return remaining;
     await wait(POLL_MS);
   }
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export type EndHolderOptions = {
+  graceMs?: number;
+  wait?: (ms: number) => Promise<void>;
+  processes?: () => Promise<ProcessReading[] | null>;
+  continueAfterTerm?: boolean;
+};
+
+/**
+ * Ends a batch of holders together, sharing one process-table read per step so
+ * a task leaving hundreds of orphans behind does not flood the system with
+ * concurrent table scans. Each holder gets an end request, then a kill after
+ * the grace period, each only while its birth reads equal to the one recorded
+ * with it. While the table cannot be read nothing is signalled (`survived`).
+ */
+export async function endHolders(
+  holders: readonly FolderHolder[],
+  options: EndHolderOptions = {},
+): Promise<ProgramOutcome[]> {
+  if (holders.length === 0) return [];
+  const wait = options.wait ?? sleep;
+  const read = options.processes ?? readProcesses;
+  const outcomes = new Map<number, ProgramOutcome["outcome"]>();
+  const finish = () =>
+    holders.map((holder, index) => ({
+      pid: holder.pid,
+      name: holder.name,
+      outcome: outcomes.get(index) ?? "survived",
+      started: holder.started,
+    }));
+
+  const before = await birthsOf(read);
+  if (before === null) return finish();
+
+  const live: number[] = [];
+  for (let index = 0; index < holders.length; index++) {
+    const holder = holders[index];
+    if (!holder) continue;
+    if (before.get(holder.pid) !== holder.started) {
+      outcomes.set(index, "gone");
+      continue;
+    }
+    const term = signal(holder.pid, "SIGTERM");
+    if (term !== "sent") {
+      outcomes.set(index, term === "gone" ? "gone" : "survived");
+      continue;
+    }
+    live.push(index);
+  }
+  if (live.length === 0) return finish();
+
+  if (options.continueAfterTerm) {
+    const after = await birthsOf(read);
+    if (after !== null) {
+      for (const index of live) {
+        const holder = holders[index];
+        if (holder && after.get(holder.pid) === holder.started) signal(holder.pid, "SIGCONT");
+      }
+    }
+  }
+
+  const afterGrace = await waitForExit(
+    holders,
+    live,
+    outcomes,
+    "ended",
+    options.graceMs ?? HOLDER_GRACE_MS,
+    wait,
+    read,
+  );
+  if (afterGrace.length === 0) return finish();
+
+  const still = await birthsOf(read);
+  if (still === null) return finish();
+
+  const killed: number[] = [];
+  for (const index of afterGrace) {
+    const holder = holders[index];
+    if (!holder) continue;
+    if (still.get(holder.pid) !== holder.started) {
+      outcomes.set(index, "ended");
+      continue;
+    }
+    const kill = signal(holder.pid, "SIGKILL");
+    if (kill !== "sent") {
+      outcomes.set(index, kill === "gone" ? "ended" : "survived");
+      continue;
+    }
+    killed.push(index);
+  }
+  if (killed.length === 0) return finish();
+
+  await waitForExit(holders, killed, outcomes, "killed", KILL_WAIT_MS, wait, read);
+  return finish();
+}
 
 /**
  * Ends one holder: an end request, then a kill after the grace period, each
@@ -312,34 +420,15 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export async function endHolder(
   holder: FolderHolder,
-  options: {
-    graceMs?: number;
-    wait?: (ms: number) => Promise<void>;
-    processes?: () => Promise<ProcessReading[] | null>;
-    continueAfterTerm?: boolean;
-  } = {},
+  options: EndHolderOptions = {},
 ): Promise<ProgramOutcome> {
-  const wait = options.wait ?? sleep;
-  const read = options.processes ?? readProcesses;
-  const result = (outcome: ProgramOutcome["outcome"]): ProgramOutcome => ({
-    pid: holder.pid,
-    name: holder.name,
-    outcome,
-    started: holder.started,
-  });
-  const before = await birthOf(holder.pid, read);
-  if (before !== holder.started) return result(before === null ? "survived" : "gone");
-  const term = signal(holder.pid, "SIGTERM");
-  if (term !== "sent") return result(term === "gone" ? "gone" : "survived");
-  if (options.continueAfterTerm && (await birthOf(holder.pid, read)) === holder.started)
-    signal(holder.pid, "SIGCONT");
-  if (await goneWithin(holder, options.graceMs ?? HOLDER_GRACE_MS, wait, read))
-    return result("ended");
-  const still = await birthOf(holder.pid, read);
-  if (still !== holder.started) return result(still === null ? "survived" : "ended");
-  const kill = signal(holder.pid, "SIGKILL");
-  if (kill !== "sent") return result(kill === "gone" ? "ended" : "survived");
-  return (await goneWithin(holder, KILL_WAIT_MS, wait, read))
-    ? result("killed")
-    : result("survived");
+  const [outcome] = await endHolders([holder], options);
+  return (
+    outcome ?? {
+      pid: holder.pid,
+      name: holder.name,
+      outcome: "survived",
+      started: holder.started,
+    }
+  );
 }

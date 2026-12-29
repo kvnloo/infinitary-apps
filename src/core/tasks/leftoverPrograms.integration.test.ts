@@ -11,6 +11,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { englishOf, type Said } from "@shared/i18n/said";
@@ -1222,4 +1223,71 @@ describe("a job the captain asked to keep", () => {
       }),
     ]);
   });
+});
+
+describe("Linux systemd scope orphan cleanup (#3422)", () => {
+  it.runIf(process.platform === "linux")(
+    "ends a real reparented /tmp orphan in the task's systemd slice while leaving a kept job running",
+    async () => {
+      const root = scratchDir("infinitary-scope-orphan-");
+      const crewmatesDir = join(root, "crewmates");
+      const taskFolder = join(crewmatesDir, "task_scope");
+      const temp = join(taskFolder, TEMP_DIR_NAME);
+      const sliceDir = join(root, "cgroup", "infinitary-crew-task_scope.slice");
+      const scopeDir = join(sliceDir, "infinitary-task-task_scope-abcd1234.scope");
+      mkdirSync(temp, { recursive: true });
+      mkdirSync(scopeDir, { recursive: true });
+      const pids: number[] = [];
+      try {
+        const keep = taskStopsCommand(taskFolder, Date.now).keep({
+          label: "kept worker",
+          check: "true",
+          remove: "false",
+        }).kept;
+        const keepFolder = keep?.folder ?? "";
+
+        // Orphan working in /tmp: holds neither worktree nor task temp folder.
+        const orphan = await detached("exec sleep 321", tmpdir(), join(root, "orphan.pid"));
+        pids.push(orphan);
+        // Kept job working in its kept folder: must stay running past a keeping close.
+        const keptPid = await detached(
+          `exec sleep 322 3>>"${join(keepFolder, "kept.log")}"`,
+          keepFolder,
+          join(root, "kept.pid"),
+        );
+        pids.push(keptPid);
+        // Kept daemon whose cwd is / and stdio is /dev/null: only /proc/<pid>/exe sits in keepFolder.
+        const sleepBin = existsSync("/bin/sleep") ? "/bin/sleep" : "/usr/bin/sleep";
+        const keptExe = join(keepFolder, "sleep");
+        copyFileSync(sleepBin, keptExe);
+        chmodSync(keptExe, 0o700);
+        const keptDaemonPid = await detached(
+          `cd / && exec "${keptExe}" 323 </dev/null >/dev/null 2>&1`,
+          "/",
+          join(root, "kept-daemon.pid"),
+        );
+        pids.push(keptDaemonPid);
+        writeFileSync(join(scopeDir, "cgroup.procs"), `${orphan}\n${keptPid}\n${keptDaemonPid}\n`);
+
+        const report = await sweepLeftovers({
+          taskId: "task_scope",
+          taskFolder,
+          folders: [temp],
+          keeps: "keep",
+          scopeDir: sliceDir,
+          graceMs: 2000,
+          holders: { startedAt: Date.now() - 60_000 },
+        });
+        expect(report.programs).toEqual([
+          { pid: orphan, name: "sleep", outcome: "ended", started: expect.any(String) },
+        ]);
+        expect(report.kept).toHaveLength(1);
+        await vi.waitFor(async () => expect(await running(orphan)).toBe(false), WAIT);
+        expect(await running(keptPid)).toBe(true);
+        expect(await running(keptDaemonPid)).toBe(true);
+      } finally {
+        killAll(pids);
+      }
+    },
+  );
 });

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { type Dirent, existsSync, mkdirSync } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import type { Said } from "@shared/i18n/said";
 import {
   keepsAtClose,
@@ -14,18 +15,34 @@ import {
   type StopOutcome,
   type TaskStop,
 } from "@shared/leftoverPrograms";
+import { crewGroups, taskFolder as crewTaskFolder } from "../crewGroups";
 import { gitCleanupKey, hostEnv, takeGitCreated } from "../hostEnv";
 import { windowsBash } from "../pi/windowsBash";
 import { type DiskPauses, diskPausesAt } from "../placed/diskPauses";
-import { endHolder, findFolderHolders, type HolderOptions } from "../placed/folderHolders";
+import {
+  endHolders,
+  type FolderHolder,
+  findFolderHolders,
+  type HolderOptions,
+} from "../placed/folderHolders";
 import { processRoots } from "../placed/processRoots";
+import { findScopeHolders, type ScopeHoldersOptions } from "../placed/scopeHolders";
 import { hostPlatform } from "../platform";
 import { removeUnlocking } from "../removePastRefusals";
 import type { TaskRecord } from "../storage/taskRecords";
 import { type KeptJob, type KeptJobs, keptJobsAt } from "./keptJobs";
 import { keepLeftovers, LeftBehindHere, type LeftBehindOptions } from "./leftBehind";
+
 import { dropStopsLeftWith, readStopsLeftWith } from "./stopsLeftWith";
-import { handOverStops, stampGitBranches, takeKeeps, takeStops } from "./taskStops";
+import {
+  handOverStops,
+  keptRootsBeside,
+  readStops,
+  stampGitBranches,
+  takeKeeps,
+  takeStops,
+} from "./taskStops";
+
 import { TEMP_DIR_NAME } from "./taskTemp";
 import { endWindowsTree } from "./windowsTree";
 
@@ -77,10 +94,24 @@ export type LeftoverSweep = {
    */
   keeps?: "keep" | "remove";
   holders?: HolderOptions;
+  /** Folders of already-recorded kept jobs whose processes inside this task's scopes must stay. */
+  keptFolders?: readonly string[];
+  /**
+   * Override the task's Linux cgroup slice folder for testing. Absent, derived
+   * from `crewGroups()` and `taskId` when Linux crew scopes are active.
+   */
+  scopeDir?: string;
+  /** Test seam for reading the process table and `/proc` during scope sweeps. */
+  scopeOptions?: Pick<ScopeHoldersOptions, "readPass" | "inspectProcess">;
+  /** Test seam for ending holders without sending real signals. */
+  endHolders?: typeof endHolders;
   stopTimeMs?: number;
   graceMs?: number;
   endDiskPauses?: () => Promise<ProgramOutcome[]>;
 };
+
+/** Bounded passes to catch children forked inside a task's systemd scopes during teardown. */
+const MAX_SCOPE_PASSES = 3;
 
 /**
  * Runs one stop in its own process group, in the folder it was registered in
@@ -190,6 +221,29 @@ export function leftBehindHere(
   });
 }
 
+async function existingTaskKeptFolders(
+  taskFolder: string,
+  removed: ReadonlySet<string>,
+): Promise<string[]> {
+  const prefix = `${basename(taskFolder)}-s`;
+  const found: string[] = [];
+  for (const root of new Set(keptRootsBeside(dirname(taskFolder)))) {
+    let entries: Dirent[];
+    try {
+      entries = await readdir(root, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue;
+      if (!/^\d+$/.test(entry.name.slice(prefix.length))) continue;
+      const folder = join(root, entry.name);
+      if (!removed.has(folder)) found.push(folder);
+    }
+  }
+  return found;
+}
+
 export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversReport> {
   const paused = (await input.endDiskPauses?.()) ?? [];
   const { environment } = input;
@@ -203,6 +257,10 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
   // Its record closed before this sweep, so its key already opens nothing;
   // its stops carry the branches it created on, wherever they run next.
   if (input.taskId) stampGitBranches(input.taskFolder, input.taskId, takeGitCreated(input.taskId));
+  // Record kept folders before hand-over moves them so the scope sweep leaves handed keeps running.
+  const handedKeepFolders = input.handTo
+    ? (readStops(input.taskFolder).keeps ?? []).map((job) => job.folder)
+    : [];
   // A task carried on hands its stops and keeps to the task that goes on, and runs none.
   const handed = input.handTo
     ? handOverStops(input.taskFolder, input.handTo.folder)
@@ -252,40 +310,136 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
   };
   const unfinished = [...ran, ...removes];
   // Its folders go either way, so what still holds them ends (the captain's
-  // answer on the review of INF-3447's piece 1).
-  const reading = await findFolderHolders(
-    environment ? [] : input.folders.filter((folder) => existsSync(folder)),
-    input.holders,
+  // answer on the review of INF-3447's piece 1). On Linux where the app made
+  // systemd scopes for the task, non-exempt programs remaining in those scopes
+  // end too, even when they work outside the task's folders (#3422).
+  const existingFolders = environment ? [] : input.folders.filter((folder) => existsSync(folder));
+  const skipScopesForHandedStops = Boolean(input.handTo && handed.stops > 0);
+  const groups =
+    !skipScopesForHandedStops && input.scopeDir === undefined ? crewGroups() : undefined;
+  const scopeDir = skipScopesForHandedStops
+    ? undefined
+    : input.scopeDir !== undefined
+      ? input.scopeDir || undefined
+      : input.taskId && groups?.kind === "on"
+        ? crewTaskFolder(groups.crewFolder, input.taskId)
+        : undefined;
+  // Discover existing `<task>-s<N>` kept folders on disk so a task that kept a job
+  // before leaving this computer still protects it when returning and closing later.
+  const removedKeepFolders = new Set(
+    removes.flatMap(({ outcome, stop }) =>
+      outcome.outcome === "ran" && stop.cwd ? [stop.cwd] : [],
+    ),
   );
-  if (reading.status !== "checked") {
+  const discoveredKept = scopeDir
+    ? await existingTaskKeptFolders(input.taskFolder, removedKeepFolders)
+    : [];
+  const keptFolders = [
+    ...new Set([
+      ...(input.keptFolders ?? []),
+      ...handedKeepFolders,
+      ...kept.map((job) => job.folder),
+      ...discoveredKept,
+    ]),
+  ];
+  const scopeOptions: ScopeHoldersOptions = {
+    ...input.holders,
+    keptFolders,
+    taskFolders: existingFolders,
+    ...(input.scopeOptions ?? {}),
+  };
+  const reading = await findFolderHolders(existingFolders, input.holders);
+  const scopeReading = scopeDir
+    ? await findScopeHolders(scopeDir, scopeOptions)
+    : ({ status: "checked", holders: [] } as const);
+  let holdersStatus: LeftoversReport["holders"] =
+    reading.status === "unreadable" || scopeReading.status === "unreadable"
+      ? "unreadable"
+      : reading.status === "unsupported"
+        ? "unsupported"
+        : "checked";
+  if (reading.status !== "checked" && (!scopeDir || scopeReading.status !== "checked")) {
     const keptInFile = keepLeftovers(input.taskFolder, unfinished, paused);
     return {
       stops,
       programs: paused,
-      holders: reading.status,
+      holders: holdersStatus,
       ...handedTo,
       ...keepsReport,
       ...(keptInFile ? { keptInFile } : {}),
     };
   }
-  const checked = new Map(paused.map(({ pid, started }) => [pid, started]));
-  const programs = [
-    ...paused,
-    ...(await Promise.all(
-      reading.holders
-        // Ending a machine other work shares would stop that work's containers.
-        .filter(({ pid, started, shared }) => !shared && checked.get(pid) !== started)
-        .map((holder) =>
-          endHolder(holder, input.graceMs !== undefined ? { graceMs: input.graceMs } : {}),
-        ),
-    )),
-  ];
+  const merged = new Map<number, FolderHolder>();
+  const addHolders = (list: readonly FolderHolder[]) => {
+    for (const holder of list) {
+      const prior = merged.get(holder.pid);
+      merged.set(
+        holder.pid,
+        prior ? { ...prior, ...(prior.shared || holder.shared ? { shared: true } : {}) } : holder,
+      );
+    }
+  };
+  if (reading.status === "checked") addHolders(reading.holders);
+  if (scopeReading.status === "checked") addHolders(scopeReading.holders);
+
+  const tried = new Map(paused.map(({ pid, started }) => [pid, started]));
+  const endBatch = input.endHolders ?? endHolders;
+  const endOptions = input.graceMs !== undefined ? { graceMs: input.graceMs } : {};
+  const firstTargets = [...merged.values()].filter(
+    // Ending a machine other work shares would stop that work's containers.
+    ({ pid, started, shared }) => !shared && tried.get(pid) !== started,
+  );
+  for (const holder of firstTargets) tried.set(holder.pid, holder.started);
+  const programs: ProgramOutcome[] = [...paused, ...(await endBatch(firstTargets, endOptions))];
+
+  // A dying or forking process inside the task's scopes may spawn children
+  // before SIGKILL takes effect; re-check the scopes in bounded passes, then
+  // record any remaining non-exempt scope process as surviving on the timeline.
+  if (scopeDir && scopeReading.status === "checked") {
+    const firstTargetPids = new Set(firstTargets.map((holder) => holder.pid));
+    let hadScopeTargets = scopeReading.holders.some(({ pid }) => firstTargetPids.has(pid));
+    for (let pass = 1; hadScopeTargets && pass < MAX_SCOPE_PASSES; pass++) {
+      const next = await findScopeHolders(scopeDir, scopeOptions);
+      if (next.status !== "checked") {
+        holdersStatus = "unreadable";
+        hadScopeTargets = false;
+        break;
+      }
+      const fresh = next.holders.filter(
+        ({ pid, started, shared }) => !shared && tried.get(pid) !== started,
+      );
+      if (fresh.length === 0) {
+        hadScopeTargets = false;
+        break;
+      }
+      for (const holder of fresh) tried.set(holder.pid, holder.started);
+      programs.push(...(await endBatch(fresh, endOptions)));
+    }
+    if (hadScopeTargets) {
+      const left = await findScopeHolders(scopeDir, scopeOptions);
+      if (left.status !== "checked") {
+        holdersStatus = "unreadable";
+      } else {
+        for (const holder of left.holders) {
+          if (holder.shared || tried.get(holder.pid) === holder.started) continue;
+          tried.set(holder.pid, holder.started);
+          programs.push({
+            pid: holder.pid,
+            name: holder.name,
+            outcome: "survived",
+            started: holder.started,
+          });
+        }
+      }
+    }
+  }
+
   // What it could not finish stays here, for a later look (docs/leftover-programs.md).
   const keptInFile = keepLeftovers(input.taskFolder, unfinished, programs);
   return {
     stops,
     programs,
-    holders: "checked",
+    holders: holdersStatus,
     ...handedTo,
     ...keepsReport,
     ...(keptInFile ? { keptInFile } : {}),
@@ -600,6 +754,10 @@ export class LeftoverPrograms {
           }
         : {}),
       folders,
+      keptFolders: this.keptJobs
+        .list()
+        .filter((job) => job.computer === null && job.task === taskId)
+        .map((job) => job.folder),
       ...(handTo ? { handTo } : {}),
       keeps: keepsAtClose(record.closedReason),
       holders: {

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { endHolder, type FolderHolder } from "./folderHolders";
+import { endHolder, endHolders, type FolderHolder } from "./folderHolders";
 import type { ProcessReading } from "./processResources";
 
 // INF-2570's Nov 3 leftovers: a VM process holding a closed task's folder.
@@ -68,5 +68,58 @@ describe("ending a folder holder", () => {
     });
     expect(sent).toEqual(["SIGTERM"]);
     expect(outcome.outcome).toBe("survived");
+  });
+});
+
+describe("endHolders batching (#3422)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shares one process-table read per step across many holders", async () => {
+    const killed: [number, string | number | undefined][] = [];
+    vi.spyOn(process, "kill").mockImplementation(((
+      pid: number,
+      signal?: NodeJS.Signals | number,
+    ) => {
+      killed.push([pid, signal]);
+      return true;
+    }) as typeof process.kill);
+    const holders: FolderHolder[] = [
+      { pid: 41001, started: "linux:10", name: "worker-a" },
+      { pid: 41002, started: "linux:11", name: "worker-b" },
+      { pid: 41003, started: "linux:12", name: "worker-c" },
+    ];
+    let reads = 0;
+    const rows = (pids: readonly number[]): ProcessReading[] =>
+      pids.map((pid, idx) => ({
+        pid,
+        parent: 1,
+        group: pid,
+        started: `linux:${10 + (pid - 41001)}`,
+        residentBytes: 0,
+        bornMs: idx,
+      }));
+    const processes = async () => {
+      reads++;
+      // Read 1: all alive before SIGTERM; Read 2: 41001 & 41002 exited, 41003 still alive;
+      // Read 3: 41003 still alive before SIGKILL; Read 4: all gone after SIGKILL.
+      if (reads === 1) return rows([41001, 41002, 41003]);
+      if (reads <= 3) return rows([41003]);
+      return [];
+    };
+    const outcomes = await endHolders(holders, { processes, graceMs: 0, wait: noWait });
+    expect(outcomes).toEqual([
+      { pid: 41001, name: "worker-a", outcome: "ended", started: "linux:10" },
+      { pid: 41002, name: "worker-b", outcome: "ended", started: "linux:11" },
+      { pid: 41003, name: "worker-c", outcome: "killed", started: "linux:12" },
+    ]);
+    expect(reads).toBe(4);
+    expect(killed).toEqual([
+      [41001, "SIGTERM"],
+      [41002, "SIGTERM"],
+      [41003, "SIGTERM"],
+      [41003, "SIGKILL"],
+    ]);
   });
 });

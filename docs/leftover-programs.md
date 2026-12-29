@@ -56,7 +56,15 @@ Neither holds the close's answer (`docs/task-record.md`, "After the close answer
    A task's branches stay on the computer whose endpoint they were pushed through: a stop that runs on another computer gets a key for none of them there.
    The task's keeps follow the stops: a merged or answered close leaves each job running, and any other close runs each keep's remove once, in the job's kept folder (see "A job the captain asked to keep").
 2. The app lists the programs that hold a file open under the working copy or the temporary folder, or work in one of them: through `lsof` on a Mac, `/proc` on Linux, and on Windows each program's working folder and program file as the system lists them (`src/core/placed/folderHolders.ts`).
-   Only the names under those folders are kept from what the system lists.
+   On Linux where the app placed the task's programs in systemd scopes (`src/core/crewGroups.ts`),
+   the close also reads every living program still in that task's slice (`src/core/placed/scopeHolders.ts`),
+   regardless of which folder it uses,
+   while leaving the app's own `infinitary-keeper` subreapers,
+   jobs the person asked to keep,
+   runs owned by another open task,
+   and shared machines alone;
+   a carried-on task that handed stops to its successor skips the scope sweep so those services stay running.
+   Only the names under those folders and each program's short name are kept from what the system lists.
    A reading cut short at its time limit counts as unreadable, never as a list with no holders.
 3. A holder is left alone when it is the app,
    one of its ancestors or anything the app started (a live task's shell commands among them),
