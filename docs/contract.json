@@ -37189,6 +37189,9 @@
                           "value": {
                             "type": "string"
                           },
+                          "error": {
+                            "type": "string"
+                          },
                           "options": {
                             "type": "array",
                             "items": {
@@ -203665,6 +203668,9 @@
                           "value": {
                             "type": "string"
                           },
+                          "error": {
+                            "type": "string"
+                          },
                           "options": {
                             "type": "array",
                             "items": {
@@ -212263,6 +212269,9 @@
             "type": "string"
           },
           "value": {
+            "type": "string"
+          },
+          "error": {
             "type": "string"
           },
           "options": {
@@ -229617,6 +229626,9 @@
                           "value": {
                             "type": "string"
                           },
+                          "error": {
+                            "type": "string"
+                          },
                           "options": {
                             "type": "array",
                             "items": {
@@ -229901,6 +229913,9 @@
                         "type": "string"
                       },
                       "value": {
+                        "type": "string"
+                      },
+                      "error": {
                         "type": "string"
                       },
                       "options": {

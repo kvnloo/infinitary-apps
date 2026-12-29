@@ -331,6 +331,157 @@ describe("ClaudeAuthBackend on a computer that runs work: a code pasted back", (
     await expect(signingIn).rejects.toThrow("Sign in cancelled");
     expect(client.seen.pasted).toBeUndefined();
   });
+
+  // Outside report #3358: an incomplete code without "#" causes Claude to print
+  // a prompt on stderr and keep waiting on stdin; re-prompt immediately and feed
+  // the full code over the open stdin.
+  it.each([
+    { label: "pasted-code sign-in", pasteCode: true },
+    { label: "browser sign-in fallback", pasteCode: false },
+  ])(
+    "re-prompts with Claude's stderr and finishes after an incomplete code ($label, #3358)",
+    async ({ pasteCode }) => {
+      const store = accountDir(pasteCode ? "retry-paste" : "retry-browser");
+      const received: string[] = [];
+      const retryLine =
+        "That doesn't look like the full code. Copy all of it, including the # in the middle.";
+      const run: RunClaude = async (args, configDir, options) => {
+        if (args[0] === "auth" && args[1] === "login") {
+          let resolveSecond: (line: string) => void = () => {};
+          const second = new Promise<string>((resolve) => {
+            resolveSecond = resolve;
+          });
+          options?.onStdin?.((line) => resolveSecond(line));
+          options?.onStdout?.(`Visit: ${CODE_PAGE}\nPaste code here if prompted > `);
+          const first = await options?.paste;
+          if (!first) return { code: 1, stdout: "", stderr: "missing paste" };
+          received.push(first);
+          options?.onStderr?.(`${retryLine}\n`);
+          const next = await second;
+          received.push(next);
+          if (next === "full-code#s2") {
+            mkdirSync(configDir, { recursive: true });
+            writeFileSync(join(configDir, "credential"), "credential-after-retry");
+            return { code: 0, stdout: "Login successful\n", stderr: `${retryLine}\n` };
+          }
+          return { code: 1, stdout: "", stderr: "Login failed: Invalid authorization code\n" };
+        }
+        return { code: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" };
+      };
+      const answers = ["incomplete-first-half", "full-code#s2"];
+      const { relay, prompts } = pasting(async () => answers.shift() ?? "");
+      await login(computer(store, run, pasteCode), relay);
+      expect(received).toEqual(["incomplete-first-half", "full-code#s2"]);
+      expect(prompts).toHaveLength(2);
+      expect(prompts[1]).toMatchObject({
+        kind: "manual_code",
+        message: retryLine,
+        error: retryLine,
+      });
+      expect(existsSync(join(folderOf(store), "credential"))).toBe(true);
+    },
+  );
+
+  it("stops the client on Cancel even after a code was pasted and releases the sign-in lock (#3358)", async () => {
+    const store = accountDir("cancel-after-paste");
+    let abortedAfterPaste = false;
+    let attempt = 0;
+    const run: RunClaude = async (args, configDir, options) => {
+      if (args[0] === "auth" && args[1] === "login") {
+        attempt += 1;
+        options?.onStdout?.(`Visit: ${CODE_PAGE}\nPaste code here if prompted > `);
+        const code = await options?.paste;
+        if (attempt === 1) {
+          // Hang after paste resolves until Cancel aborts options.signal.
+          await new Promise<void>((_resolve, reject) => {
+            const onAbort = () => {
+              abortedAfterPaste = true;
+              reject(
+                options?.signal?.reason instanceof Error
+                  ? options.signal.reason
+                  : new Error("Sign in cancelled"),
+              );
+            };
+            if (options?.signal?.aborted) onAbort();
+            else options?.signal?.addEventListener("abort", onAbort, { once: true });
+          });
+        }
+        if (code === "good-code#s1") {
+          mkdirSync(configDir, { recursive: true });
+          writeFileSync(join(configDir, "credential"), "fresh-credential");
+          return { code: 0, stdout: "Login successful\n", stderr: "" };
+        }
+      }
+      return { code: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" };
+    };
+    const backend = computer(store, run, true);
+    const abort = new AbortController();
+    let pastedFirst = false;
+    const firstRelay = pasting(async () => {
+      pastedFirst = true;
+      return "only-first-half";
+    }).relay;
+    const firstLogin = login(backend, { ...firstRelay, signal: abort.signal });
+    await vi.waitFor(() => expect(pastedFirst).toBe(true));
+    abort.abort();
+    await expect(firstLogin).rejects.toThrow("Sign in cancelled");
+    expect(abortedAfterPaste).toBe(true);
+
+    // Store lock is free immediately: a fresh sign-in proceeds and succeeds.
+    const secondRelay = pasting(async () => "good-code#s1").relay;
+    await login(backend, secondRelay);
+    expect(attempt).toBe(2);
+    expect(existsSync(join(folderOf(store), "credential"))).toBe(true);
+  });
+
+  it.each([
+    {
+      label: "ANSI suffix without trailing newline",
+      chunks: [
+        "\u001b[31mThat doesn't look like the full code. Copy all of it, including the # in the middle.\u001b[0m",
+      ],
+    },
+    {
+      label: "multi-line wrapped explanation across chunks",
+      chunks: [
+        "That doesn't look like the full code.\n",
+        "Copy all of it,\nincluding the # in the middle.\n",
+      ],
+    },
+  ])("preserves the full retry message for $label (#3358)", async ({ label, chunks }) => {
+    const store = accountDir(`retry-${label.slice(0, 8)}`);
+    const expected =
+      "That doesn't look like the full code. Copy all of it, including the # in the middle.";
+    const run: RunClaude = async (args, configDir, options) => {
+      if (args[0] === "auth" && args[1] === "login") {
+        let resolveSecond: (line: string) => void = () => {};
+        const second = new Promise<string>((resolve) => {
+          resolveSecond = resolve;
+        });
+        options?.onStdin?.((line) => resolveSecond(line));
+        options?.onStdout?.(`Visit: ${CODE_PAGE}\nPaste code here if prompted > `);
+        await options?.paste;
+        for (const chunk of chunks) options?.onStderr?.(chunk);
+        const next = await second;
+        if (next === "full-code#s2") {
+          mkdirSync(configDir, { recursive: true });
+          writeFileSync(join(configDir, "credential"), "credential-after-ansi-multiline");
+          return { code: 0, stdout: "Login successful\n", stderr: "" };
+        }
+      }
+      return { code: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" };
+    };
+    const answers = ["incomplete", "full-code#s2"];
+    const { relay, prompts } = pasting(async () => answers.shift() ?? "");
+    await login(computer(store, run, true), relay);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toMatchObject({
+      kind: "manual_code",
+      message: expected,
+      error: expected,
+    });
+    expect(existsSync(join(folderOf(store), "credential"))).toBe(true);
+  });
 });
 
 describe("ClaudeAuthBackend on a computer that runs work: signing out the terminal login it made", () => {

@@ -528,3 +528,97 @@ fi
     expect(process.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-cli");
   });
 });
+
+// Outside report #3358: keep stdin open across pasted-code retries, stop on
+// signal abort even after paste settles, and preserve stderr on timeout.
+describe("runClaude paste retries, abort after paste, and timeout detail (#3358)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("keeps stdin open with onStdin so a second pasted code succeeds after an incomplete one", async () => {
+    const executable = join(tree(), "claude");
+    writeFileSync(
+      executable,
+      `#!/bin/sh
+IFS= read -r first || exit 2
+case "$first" in
+  *#*)
+    printf 'accepted:%s\n' "$first"
+    exit 0
+    ;;
+  *)
+    printf "That doesn't look like the full code. Copy all of it, including the # in the middle.\n" >&2
+    IFS= read -r second || exit 3
+    printf 'accepted:%s\n' "$second"
+    exit 0
+    ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    vi.stubEnv("INFINITARY_CLAUDE_CLI", executable);
+    let writeLine: ((line: string) => void) | undefined;
+    const seenStderr: string[] = [];
+    const result = await runClaude(["auth", "login", "--claudeai"], "unused", {
+      timeoutMs: 5_000,
+      paste: Promise.resolve("only-first-half"),
+      onStdin: (write) => {
+        writeLine = write;
+      },
+      onStderr: (chunk) => {
+        seenStderr.push(chunk);
+        if (chunk.includes("including the #")) writeLine?.("full-code#state-2");
+      },
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout.trim()).toBe("accepted:full-code#state-2");
+    expect(seenStderr.join("")).toContain("including the #");
+  });
+
+  it("stops the client immediately when signal aborts after paste has already resolved", async () => {
+    const executable = join(tree(), "claude");
+    writeFileSync(
+      executable,
+      `#!/bin/sh
+IFS= read -r _first || exit 2
+printf 'waiting-after-paste\n'
+exec sleep 30
+`,
+      { mode: 0o755 },
+    );
+    vi.stubEnv("INFINITARY_CLAUDE_CLI", executable);
+    const controller = new AbortController();
+    const started = Date.now();
+    await expect(
+      runClaude(["auth", "login", "--claudeai"], "unused", {
+        timeoutMs: 10_000,
+        paste: Promise.resolve("only-first-half"),
+        onStdin: () => {},
+        signal: controller.signal,
+        onStdout: (chunk) => {
+          if (chunk.includes("waiting-after-paste")) {
+            controller.abort(new Error("Sign in cancelled"));
+          }
+        },
+      }),
+    ).rejects.toThrow("Sign in cancelled");
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
+  it("includes collected stderr in the timeout error instead of dropping it", async () => {
+    const executable = join(tree(), "claude");
+    writeFileSync(
+      executable,
+      `#!/bin/sh
+printf "That doesn't look like the full code. Copy all of it, including the # in the middle.\n" >&2
+exec sleep 30
+`,
+      { mode: 0o755 },
+    );
+    vi.stubEnv("INFINITARY_CLAUDE_CLI", executable);
+    await expect(
+      runClaude(["auth", "login", "--claudeai"], "unused", { timeoutMs: 150 }),
+    ).rejects.toThrow(
+      "Claude did not respond in time: That doesn't look like the full code. Copy all of it, including the # in the middle.",
+    );
+  });
+});

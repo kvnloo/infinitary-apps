@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import type { MachineLoginOutcome } from "@shared/accounts";
 import { CLAUDE_ACCESS_IN_USE_TEXT, type ClaudeAccessSource } from "@shared/claudeAccess";
 import { CLAUDE_CLIENT_MISSING_TEXT, claudeChipInstallNote } from "@shared/claudeClient";
@@ -587,16 +588,7 @@ export class ClaudeAuthBackend implements AccountBackend {
     const started = Date.now();
     const { bridge } = request;
     const fromAView = askedFromAView();
-    let pasted: (code: string) => void = () => {};
-    let stopped: (reason: unknown) => void = () => {};
-    const paste = new Promise<string>((resolve, reject) => {
-      pasted = resolve;
-      stopped = reject;
-    });
-    // A paste the run never waited for (it ended first) is nobody's failure.
-    paste.catch(() => {});
-    const stop = () => stopped(new Error("Sign in cancelled"));
-    bridge.signal?.addEventListener("abort", stop, { once: true });
+    const session = createPasteLogin(request, "Paste the code the page shows, if it asks for one.");
     let output = "";
     let asked = false;
     const timedOut = () => new Error("Claude did not respond in time.");
@@ -618,12 +610,15 @@ export class ClaudeAuthBackend implements AccountBackend {
           message: "Opening Claude in your browser to sign in...",
         });
         let ran: Awaited<ReturnType<RunClaude>>;
-        const silent = this.silentLimit(() => asked, stopped);
+        const silent = this.silentLimit(() => asked, session.fail);
         try {
           ran = await this.run(["auth", "login", "--claudeai"], dir, {
             timeoutMs: left,
             ...(fromAView ? { env: { BROWSER: NO_BROWSER } } : {}),
-            paste,
+            paste: session.paste,
+            onStdin: session.onStdin,
+            onStderr: session.onStderr,
+            signal: session.signal,
             onStdout: (chunk) => {
               output += chunk;
               if (asked) return;
@@ -643,16 +638,7 @@ export class ClaudeAuthBackend implements AccountBackend {
                   bridge.notify({ ...notice, openFailed: true });
                 });
               }
-              bridge
-                .prompt({
-                  promptId: randomUUID(),
-                  providerId: request.providerId,
-                  accountId: request.accountId,
-                  kind: "manual_code",
-                  message: "Paste the code the page shows, if it asks for one.",
-                  placeholder: "paste the code",
-                })
-                .then(pasted, stopped);
+              session.askFirst();
             },
           });
         } catch (caught) {
@@ -662,6 +648,7 @@ export class ClaudeAuthBackend implements AccountBackend {
           throw caught;
         } finally {
           clearTimeout(silent);
+          session.finishRun();
         }
         // The store is the authority, not the exit code, and not the page the
         // vendor showed. A failed exchange still redirects there.
@@ -682,8 +669,7 @@ export class ClaudeAuthBackend implements AccountBackend {
         );
       }
     } finally {
-      bridge.signal?.removeEventListener("abort", stop);
-      stop();
+      session.dispose();
     }
   }
 
@@ -726,16 +712,7 @@ export class ClaudeAuthBackend implements AccountBackend {
     fresh: boolean,
   ): Promise<void> {
     const { bridge } = request;
-    let pasted: (code: string) => void = () => {};
-    let stopped: (reason: unknown) => void = () => {};
-    const paste = new Promise<string>((resolve, reject) => {
-      pasted = resolve;
-      stopped = reject;
-    });
-    // A paste the run never waited for (it ended first) is nobody's failure.
-    paste.catch(() => {});
-    const stop = () => stopped(new Error("Sign in cancelled"));
-    bridge.signal?.addEventListener("abort", stop, { once: true });
+    const session = createPasteLogin(request, "Paste the code Claude shows.");
     let output = "";
     let asked = false;
     try {
@@ -745,12 +722,15 @@ export class ClaudeAuthBackend implements AccountBackend {
           : await this.loginDecision(dir, true);
         if (decision.kind !== "login") return decision;
         let ran: Awaited<ReturnType<RunClaude>>;
-        const silent = this.silentLimit(() => asked, stopped);
+        const silent = this.silentLimit(() => asked, session.fail);
         try {
           ran = await this.run(["auth", "login", "--claudeai"], dir, {
             timeoutMs: LOGIN_TIMEOUT_MS,
             env: { BROWSER: NO_BROWSER },
-            paste,
+            paste: session.paste,
+            onStdin: session.onStdin,
+            onStderr: session.onStderr,
+            signal: session.signal,
             onStdout: (chunk) => {
               output += chunk;
               if (asked) return;
@@ -764,16 +744,7 @@ export class ClaudeAuthBackend implements AccountBackend {
                 message: "Open the link in your browser and sign in. Then paste the code it shows.",
                 url: link,
               });
-              bridge
-                .prompt({
-                  promptId: randomUUID(),
-                  providerId: request.providerId,
-                  accountId: request.accountId,
-                  kind: "manual_code",
-                  message: "Paste the code Claude shows.",
-                  placeholder: "paste the code",
-                })
-                .then(pasted, stopped);
+              session.askFirst();
             },
           });
         } catch (caught) {
@@ -781,6 +752,7 @@ export class ClaudeAuthBackend implements AccountBackend {
           throw caught;
         } finally {
           clearTimeout(silent);
+          session.finishRun();
         }
         return (await this.newLogin(dir, decision.before, ran.code))
           ? { kind: "signed_in" }
@@ -799,8 +771,7 @@ export class ClaudeAuthBackend implements AccountBackend {
         );
       }
     } finally {
-      bridge.signal?.removeEventListener("abort", stop);
-      stop();
+      session.dispose();
     }
   }
 
@@ -1151,4 +1122,142 @@ function loginFailure(
   }
   const said = (why.length > 0 ? why : lines(stdout)).filter((line) => !line.endsWith(":"));
   return said.slice(-3).join(" ") || unfinished;
+}
+
+const INCOMPLETE_CODE_PROMPT =
+  /doesn['’]t look like the full code|copy all of it|including the #|paste.*full code/i;
+
+/**
+ * Brief coalesce window so a multi-line retry explanation emitted across
+ * consecutive stderr chunks is combined into one complete prompt instead of
+ * truncating on the first line (#3358).
+ */
+const STDERR_RETRY_COALESCE_MS = 20;
+
+/**
+ * When Claude rejects an incomplete pasted code on stderr without exiting and
+ * waits on stdin for another line (#3358), returns the cleaned, joined prompt
+ * text across any wrapped lines.
+ */
+function incompleteCodeRetryReason(raw: string): string | undefined {
+  const combined = stripVTControlCharacters(raw)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  if (!combined || !INCOMPLETE_CODE_PROMPT.test(combined)) return undefined;
+  return combined;
+}
+
+/**
+ * Coordinates pasted-code sign-in prompts, stdin retries after an incomplete
+ * code, and Cancel / timeout aborts even after a first paste (#3358).
+ */
+function createPasteLogin(request: AccountLoginRequest, firstPrompt: string) {
+  const { bridge } = request;
+  const cancel = new AbortController();
+  let pasted: (code: string) => void = () => {};
+  let stopped: (reason: unknown) => void = () => {};
+  const paste = new Promise<string>((resolve, reject) => {
+    pasted = resolve;
+    stopped = reject;
+  });
+  // A paste the run never waited for (it ended first) is nobody's failure.
+  paste.catch(() => {});
+  let writeStdin: ((line: string) => void) | undefined;
+  let stderrSincePaste = "";
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let done = false;
+  let awaitingPrompt = false;
+  let pastedCount = 0;
+
+  const clearRetryTimer = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+    }
+  };
+
+  const fail = (reason: unknown) => {
+    if (done) return;
+    done = true;
+    clearRetryTimer();
+    const error = reason instanceof Error ? reason : new Error(String(reason));
+    stopped(error);
+    if (!cancel.signal.aborted) cancel.abort(error);
+  };
+
+  const stop = () => fail(new Error("Sign in cancelled"));
+  bridge.signal?.addEventListener("abort", stop, { once: true });
+  if (bridge.signal?.aborted) stop();
+
+  const promptForCode = (message: string, retryError?: string) => {
+    if (done || awaitingPrompt) return;
+    clearRetryTimer();
+    awaitingPrompt = true;
+    const first = pastedCount === 0;
+    bridge
+      .prompt({
+        promptId: randomUUID(),
+        providerId: request.providerId,
+        accountId: request.accountId,
+        kind: "manual_code",
+        message,
+        ...(retryError ? { error: retryError } : {}),
+        placeholder: "paste the code",
+      })
+      .then(
+        (code) => {
+          awaitingPrompt = false;
+          if (done) return;
+          stderrSincePaste = "";
+          clearRetryTimer();
+          pastedCount += 1;
+          if (first) pasted(code);
+          else writeStdin?.(code);
+        },
+        (caught) => {
+          awaitingPrompt = false;
+          fail(caught);
+        },
+      );
+  };
+
+  const onStderr = (chunk: string) => {
+    if (done || awaitingPrompt || pastedCount === 0) return;
+    stderrSincePaste += chunk;
+    const clean = stripVTControlCharacters(stderrSincePaste);
+    const complete = /\r?\n\s*$/.test(clean) || /[.!?]\s*$/.test(clean);
+    if (!complete) return;
+    if (!incompleteCodeRetryReason(clean)) return;
+    clearRetryTimer();
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      if (done || awaitingPrompt) return;
+      const reason = incompleteCodeRetryReason(stderrSincePaste);
+      if (!reason) return;
+      stderrSincePaste = "";
+      promptForCode(reason, reason);
+    }, STDERR_RETRY_COALESCE_MS);
+    retryTimer.unref?.();
+  };
+
+  return {
+    paste,
+    signal: cancel.signal,
+    onStdin: (write: (line: string) => void) => {
+      writeStdin = write;
+    },
+    onStderr,
+    askFirst: () => promptForCode(firstPrompt),
+    fail,
+    finishRun: () => {
+      done = true;
+      clearRetryTimer();
+    },
+    dispose: () => {
+      bridge.signal?.removeEventListener("abort", stop);
+      stop();
+    },
+  };
 }

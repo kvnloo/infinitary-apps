@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "claude-incomplete-pasted-code-signin",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Claude sign-in prompts again after an incomplete pasted code",
+      "body": "When an incomplete code is pasted during Claude sign-in, Infinitary now shows Claude's message and asks for the full code right away instead of waiting five minutes, lets Cancel stop sign-in immediately even after a paste, and keeps Claude's error text if sign-in times out.",
+      "noPicture": "Sign-in prompt retry and cancellation fix background sign-in handling without changing the prompt layout.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

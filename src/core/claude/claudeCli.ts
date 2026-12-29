@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { accessSync, constants, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { withoutAwsEnvironment } from "@shared/awsEnvironment";
 import { CLAUDE_CLIENT_MISSING_TEXT, claudeClientOutdatedText } from "@shared/claudeClient";
 import { settingFrom } from "@shared/envSettings";
@@ -492,12 +493,19 @@ export type RunClaude = (
   options?: {
     timeoutMs?: number;
     onStdout?: (chunk: string) => void;
+    onStderr?: (chunk: string) => void;
     /**
      * A code the client asks to have pasted: stdin stays open until this
      * settles, the code is written to it once, and a rejection stops the
-     * client. Without it stdin closes at once.
+     * client. Without it stdin closes at once. When `onStdin` is also given,
+     * stdin stays open after the first paste so further codes can be written
+     * until the client exits (#3358).
      */
     paste?: Promise<string>;
+    /** Receives a writer for sending further lines to stdin while the client runs (#3358). */
+    onStdin?: (write: (line: string) => void) => void;
+    /** Stops the client at any point in its run, including after a code was pasted (#3358). */
+    signal?: AbortSignal;
     /** Laid over the client's environment for this run alone. */
     env?: NodeJS.ProcessEnv;
   },
@@ -527,6 +535,7 @@ export const runClaude: RunClaude = async (args, configDir, options = {}) => {
   );
   const env = withoutAwsEnvironment({ ...clientEnv, ...options.env });
   const shown = withoutProxyAddresses(env);
+  if (options.signal?.aborted) throw abortReasonError(options.signal.reason);
   return new Promise<ClaudeRunResult>((resolve, reject) => {
     const child = spawn(executable, args, {
       stdio: ["pipe", "pipe", "pipe"],
@@ -537,12 +546,30 @@ export const runClaude: RunClaude = async (args, configDir, options = {}) => {
     let stdout = "";
     let stderr = "";
     let settled = false;
+    const stopOnAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.kill("SIGTERM");
+      reject(abortReasonError(options.signal?.reason));
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", stopOnAbort);
+    };
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      cleanup();
       child.kill("SIGTERM");
-      reject(new Error("Claude did not respond in time."));
+      const detail = timeoutStderrDetail(shown(stderr));
+      reject(
+        new Error(
+          detail ? `Claude did not respond in time: ${detail}` : "Claude did not respond in time.",
+        ),
+      );
     }, options.timeoutMs ?? STATUS_TIMEOUT_MS);
+    options.signal?.addEventListener("abort", stopOnAbort, { once: true });
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
@@ -551,46 +578,68 @@ export const runClaude: RunClaude = async (args, configDir, options = {}) => {
     });
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
+      options.onStderr?.(shown(chunk));
     });
     child.on("error", (caught) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       reject(caught);
     });
     child.on("close", (code) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       resolve({ code, stdout: shown(stdout), stderr: shown(stderr) });
     });
     // The login offers a paste fallback on stdin. The loopback callback
     // completes the flow with stdin open or closed; a computer that runs
     // work, and a sign-in whose page never comes back, paste the code.
-    // Without a paste promise stdin closes, so the client is not left
-    // waiting on a terminal that will never exist.
+    // Without a paste promise or stdin writer, stdin closes so the client is
+    // not left waiting on a terminal that will never exist.
     child.stdin.on("error", () => {});
-    const { paste } = options;
-    if (!paste) {
+    const writeLine = (line: string) => {
+      if (settled || child.stdin.destroyed || child.stdin.writableEnded) return;
+      child.stdin.write(`${line}\n`);
+    };
+    const { paste, onStdin } = options;
+    if (!paste && !onStdin) {
       child.stdin.end();
       return;
     }
+    if (onStdin) onStdin(writeLine);
+    if (!paste) return;
     paste.then(
       (code) => {
         if (settled) return;
-        child.stdin.write(`${code}\n`);
-        child.stdin.end();
+        writeLine(code);
+        if (!onStdin) child.stdin.end();
       },
       (caught: unknown) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        cleanup();
         child.kill("SIGTERM");
         reject(caught instanceof Error ? caught : new Error(String(caught)));
       },
     );
   });
 };
+
+function abortReasonError(reason: unknown): Error {
+  if (reason instanceof Error) return reason;
+  if (typeof reason === "string" && reason.trim()) return new Error(reason);
+  return new Error("Sign in cancelled");
+}
+
+function timeoutStderrDetail(stderr: string): string {
+  return stripVTControlCharacters(stderr)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-3)
+    .join(" ");
+}
 
 export function extractAuthUrl(text: string): string | undefined {
   const match = text.match(/https:\/\/[^\s"'<>]+/);

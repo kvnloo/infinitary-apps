@@ -88,6 +88,11 @@ export const authPromptSchema = z.object({
    * person's own settings. Absent, the field starts empty.
    */
   value: z.string().optional(),
+  /**
+   * Why the previous answer was refused when the prompt asks again, such as
+   * an incomplete pasted code during Claude sign-in (#3358). Absent on a first ask.
+   */
+  error: z.string().optional(),
   options: z
     .array(z.object({ id: z.string(), label: z.string(), description: z.string().optional() }))
     .optional(),

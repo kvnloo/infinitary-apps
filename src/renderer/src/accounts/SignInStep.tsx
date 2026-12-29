@@ -509,6 +509,11 @@ function PasteBack({
               : m.settingsDevicesSignInsPasteBackAddress()}
       </div>
       {code && link && <LinkStep link={link} deviceCode={notice?.deviceCodeOption} />}
+      {prompt?.error && (
+        <p role="alert" className="fm-code-step-error" data-sign-in-retry="">
+          {prompt.error}
+        </p>
+      )}
       <form
         className="fm-code-step-actions"
         onSubmit={(event: React.FormEvent) => {

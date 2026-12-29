@@ -632,9 +632,15 @@ export function AuthPromptPanel({
       className="fm-connect-aside"
       style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 4 }}
     >
-      <div style={{ fontSize: "var(--text-sm)", color: "var(--fg-1)" }}>
-        {ways ? m.accountsConnectHow({ provider: entry.name }) : prompt.message}
-      </div>
+      {prompt.error ? (
+        <p role="alert" className="fm-code-step-error" data-sign-in-retry="">
+          {prompt.error}
+        </p>
+      ) : (
+        <div style={{ fontSize: "var(--text-sm)", color: "var(--fg-1)" }}>
+          {ways ? m.accountsConnectHow({ provider: entry.name }) : prompt.message}
+        </div>
+      )}
       {keyWhere && entry && (
         <div data-connect-key-where="" style={{ fontSize: "var(--text-sm)", color: "var(--fg-2)" }}>
           {m.accountsConnectKeyWhere({ site: keyWhere.site, provider: entry.name })}

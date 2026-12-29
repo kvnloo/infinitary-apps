@@ -283,3 +283,79 @@ describe("Bedrock's sign-in for another computer", () => {
     );
   });
 });
+
+// Outside report #3358: work-computer PasteBack must show Claude's retry
+// message when an incomplete code is refused, while keeping the link and box.
+describe("work-computer pasted-code retry (#3358)", () => {
+  const LINUX = { ...signInPlace({ name: "Linux box", onThisMac: false }), onThisMac: false };
+  const CLAUDE_LINK =
+    "https://claude.com/cai/oauth/authorize?code=true&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&state=s1";
+  const RETRY =
+    "That doesn't look like the full code. Copy all of it, including the # in the middle.";
+
+  it("shows Claude's retry message as an alert inside PasteBack alongside the link and paste box", () => {
+    const html = renderToStaticMarkup(
+      <SignInStep
+        flow={{
+          key: "s1:p2",
+          providerId: "anthropic-claude",
+          link: CLAUDE_LINK,
+          notice: {
+            providerId: "anthropic-claude",
+            kind: "auth_url",
+            message: "",
+            url: CLAUDE_LINK,
+          },
+          prompt: {
+            promptId: "p2",
+            providerId: "anthropic-claude",
+            kind: "manual_code",
+            message: RETRY,
+            error: RETRY,
+          },
+        }}
+        providerName="Claude"
+        place={LINUX}
+        onAnswer={noop}
+        onCancel={noop}
+      />,
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("data-sign-in-retry=");
+    expect(html).toContain("Copy all of it, including the # in the middle.");
+    expect(html).toContain(">Open the link<");
+    expect(html).toContain('placeholder="paste the code"');
+    expect(html).toContain("Send to Linux box");
+  });
+
+  it("omits the retry alert on the initial work-computer paste prompt", () => {
+    const html = renderToStaticMarkup(
+      <SignInStep
+        flow={{
+          key: "s1:p1",
+          providerId: "anthropic-claude",
+          link: CLAUDE_LINK,
+          notice: {
+            providerId: "anthropic-claude",
+            kind: "auth_url",
+            message: "",
+            url: CLAUDE_LINK,
+          },
+          prompt: {
+            promptId: "p1",
+            providerId: "anthropic-claude",
+            kind: "manual_code",
+            message: "Paste the code Claude shows.",
+          },
+        }}
+        providerName="Claude"
+        place={LINUX}
+        onAnswer={noop}
+        onCancel={noop}
+      />,
+    );
+    expect(html).not.toContain("data-sign-in-retry=");
+    expect(html).not.toContain('role="alert"');
+    expect(html).toContain("Open the link in your browser here and sign in.");
+  });
+});
