@@ -60,6 +60,12 @@ export function startHomeClaudeCards({
         ),
         taskId,
       }),
+    refused: (taskId, _from, reason) =>
+      broadcastEvent({
+        type: "firstmate_note",
+        ...saidLine(reason),
+        taskId,
+      }),
     cards: supervisor.cards.hostCards,
     offerAnswers,
     ticker,

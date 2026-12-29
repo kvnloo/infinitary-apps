@@ -22,6 +22,7 @@ import { withoutOutsideWords } from "../storage/outsideDataScrub";
 import type { TaskRecord } from "../storage/taskRecords";
 import { entryNote, inputNote } from "../tasks/crewTranscript";
 import { TaskService } from "../tasks/taskService";
+import { failoverSpentClaudeOnSteer } from "./accountSwitch";
 import type { ReplyFilesCrossing } from "./captainWakes";
 import type { CrewCore } from "./crewCore";
 import { handedFold } from "./crewFolds";
@@ -1182,6 +1183,23 @@ export class CrewSteer {
       }
       const pending = enqueue();
       if (this.core.facts.laneHeld(taskId) || (waits && this.core.facts.inBacklog(taskId))) {
+        const failover =
+          waits && this.core.facts.inBacklog(taskId)
+            ? undefined
+            : failoverSpentClaudeOnSteer(
+                this.core,
+                taskId,
+                () => this.recordSteer(taskId, message, source, "mid-turn", pending),
+                () => {
+                  this.recordSteer(taskId, message, source, "recorded-held", pending);
+                  if (sentByHost) this.tellBacklogNews(taskId, message);
+                },
+              );
+        if (failover) {
+          if (!behind) return failover;
+          void failover;
+          return "recorded-sending";
+        }
         // Kept on the lane until the account serves again, or the task leaves the backlog.
         this.recordSteer(taskId, message, source, "recorded-held", pending);
         if (sentByHost) this.tellBacklogNews(taskId, message);
@@ -1202,6 +1220,24 @@ export class CrewSteer {
     }
     const resumeId = enqueue();
     if (this.core.facts.laneHeld(taskId) || (waits && this.core.facts.inBacklog(taskId))) {
+      const failover =
+        (waits && this.core.facts.inBacklog(taskId)) ||
+        (sentByHost && this.core.facts.keptToTimeline(taskId, resumeId))
+          ? undefined
+          : failoverSpentClaudeOnSteer(
+              this.core,
+              taskId,
+              () => this.recordSteer(taskId, message, source, "mid-turn", resumeId),
+              () => {
+                this.recordSteer(taskId, message, source, "recorded-held", resumeId);
+                if (sentByHost) this.tellBacklogNews(taskId, message);
+              },
+            );
+      if (failover) {
+        if (!behind) return failover;
+        void failover;
+        return "recorded-sending";
+      }
       this.recordSteer(taskId, message, source, "recorded-held", resumeId);
       if (sentByHost) this.tellBacklogNews(taskId, message);
       return "recorded-held";

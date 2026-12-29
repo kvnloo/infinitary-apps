@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "spent-claude-account-failover",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Move replies off a spent Claude account when another on that computer has room",
+      "body": "When a Claude account or model limit runs out while another Claude account on the same computer still has room, Infinitary now queues mid-turn account switches for turn end, moves immediately when a new reply arrives so the message is delivered instead of held, and notes why an automatic move was refused rather than dropping it silently.",
+      "noPicture": "Automatic account switching and refusal notes run in the background without changing the layout.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

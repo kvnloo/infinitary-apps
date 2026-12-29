@@ -1,13 +1,14 @@
 import { type Said, said, saidLine } from "@shared/i18n/said";
 import { offeringKey, type Slot } from "@shared/modelSlots";
-import { isOneActiveProvider } from "@shared/providers";
+import { CLAUDE_PROVIDER_ID, isOneActiveProvider } from "@shared/providers";
 import { accountKeyOn, parseAccountKey } from "../placed/placedAccounts";
 import type { ServedPool } from "../routing/computerPool";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
 import { moveHoldsLane } from "./computerMoveEligibility";
 import { briefCarriesPictures } from "./crewBrief";
-import type { MoveAsk, TaskRuntime } from "./crewRuntime";
+import type { CrewCore } from "./crewCore";
+import type { MoveAsk, SteerDelivery, TaskRuntime } from "./crewRuntime";
 import type { CrewmateSpec } from "./crewSession";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { reviewAvoids } from "./reviewAvoids";
@@ -112,9 +113,25 @@ export async function switchTaskAccount(
   const runtime = host.runtime(taskId);
   if (runtime?.turn.busy) {
     if (ranOut?.queueIfBusy) {
+      const existing = runtime.turn.queuedAccountSwitch;
+      const autoRunOut = Boolean(ranOut.fromLabel && !ranOut.disconnect && !ranOut.asked);
+      if (existing) {
+        // Automatic run-out syncs must never clobber a disconnect or user-queued
+        // switch, nor needlessly re-queue an identical pending switch (#3344).
+        const higherPriority = existing.disconnect === true || !existing.fromLabel;
+        const identical =
+          existing.providerId === routed.model.provider &&
+          existing.fallbackAccountId === accountId &&
+          existing.fromLabel === ranOut.fromLabel &&
+          existing.disconnect === ranOut.disconnect;
+        if ((autoRunOut && higherPriority) || identical) {
+          return { ok: true, said: said("crewmateSwitchAfterTurn", { task }) };
+        }
+      }
       runtime.turn.queueAccountSwitch({
         providerId: routed.model.provider,
         fallbackAccountId: accountId,
+        ...(ranOut.fromLabel ? { fromLabel: ranOut.fromLabel } : {}),
         ...(ranOut.disconnect ? { disconnect: true as const } : {}),
       });
       return { ok: true, said: said("crewmateSwitchAfterTurn", { task }) };
@@ -287,9 +304,17 @@ export function runQueuedTaskAccountSwitch(
     onFallback();
     return true;
   }
-  const move: SwitchMove = queued.disconnect
-    ? [taskId, target, { disconnect: true }]
-    : [taskId, target];
+  const move: SwitchMove =
+    queued.disconnect || queued.fromLabel
+      ? [
+          taskId,
+          target,
+          {
+            ...(queued.disconnect ? { disconnect: true as const } : {}),
+            ...(queued.fromLabel ? { fromLabel: queued.fromLabel } : {}),
+          },
+        ]
+      : [taskId, target];
   void switchAccount(...move)
     .then((answer) => {
       if (!answer.ok) {
@@ -312,4 +337,88 @@ export function runQueuedTaskAccountSwitch(
       onFallback();
     });
   return true;
+}
+
+/**
+ * When a reply/message arrives for a crewmate whose lane is held on a spent
+ * Claude account (or model hold) while another Claude account on that same
+ * computer has room (#3344), move immediately and deliver the queued message
+ * instead of holding it behind a spent-allowance notice.
+ */
+export function failoverSpentClaudeOnSteer(
+  core: Pick<CrewCore, "options" | "facts" | "ladder" | "moves" | "tasks" | "turns">,
+  taskId: string,
+  onDelivered: () => void,
+  onHeld: () => void,
+): Promise<SteerDelivery> | undefined {
+  if (core.moves.isMoving(taskId)) return undefined;
+  if (core.facts.laneHold(taskId)?.kind !== "account") return undefined;
+  const record = core.options.tasks.get(taskId);
+  if (!record) return undefined;
+  const accountId = core.tasks.get(taskId)?.accountId ?? record.accountId ?? null;
+  const held = core.ladder.heldBy({
+    id: taskId,
+    accountId,
+    deviceId: record.deviceId ?? null,
+  });
+  if (held?.cutOff.class !== "no_headroom") return undefined;
+  const routed = core.options.router?.servedChoice(taskId);
+  if (routed?.model.provider !== CLAUDE_PROVIDER_ID) return undefined;
+  const from = held.account;
+  const to = core.options.accounts?.runOutTarget?.(
+    taskId,
+    CLAUDE_PROVIDER_ID,
+    from,
+    routed.model.id,
+  );
+  if (!to || to === from) return undefined;
+  const parsedFrom = parseAccountKey(from);
+  const fromLabel =
+    core.options.accounts?.labelOf?.(
+      parsedFrom ? parsedFrom.accountId : from,
+      parsedFrom?.deviceId ?? null,
+    ) ?? from;
+  return core.moves
+    .switchAccount(taskId, to, { fromLabel, deliver: false })
+    .then((answer): SteerDelivery => {
+      if (answer.ok) {
+        const runtime = core.tasks.get(taskId);
+        // Only mark delivered when the reopened runtime actually takes the lane
+        // here; if a cross-provider move took over, leave it queued for that move.
+        if (runtime && !core.moves.isMoving(taskId)) {
+          onDelivered();
+          core.turns.deliverPendingToTask(runtime);
+          return "mid-turn";
+        }
+        onHeld();
+        return "recorded-held";
+      }
+      if (
+        answer.said.m !== "crewmateSwitchMoving" &&
+        answer.said.m !== "crewmateSwitchBusy" &&
+        answer.said.m !== "crewmateSwitchAlreadyThere"
+      ) {
+        core.options.broadcastEvent({
+          type: "firstmate_note",
+          ...saidLine(answer.said),
+          taskId,
+        });
+      }
+      onHeld();
+      return "recorded-held";
+    })
+    .catch((caught: unknown): SteerDelivery => {
+      core.options.broadcastEvent({
+        type: "firstmate_note",
+        ...saidLine(
+          said("crewmateClaudeRunOutMoveFailed", {
+            from: fromLabel,
+            detail: caught instanceof Error ? caught.message : String(caught),
+          }),
+        ),
+        taskId,
+      });
+      onHeld();
+      return "recorded-held";
+    });
 }

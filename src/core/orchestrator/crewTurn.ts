@@ -44,6 +44,7 @@ function isRest(phase: Phase): phase is Extract<Phase, { kind: "idle" | "stopped
 export type QueuedAccountSwitch = {
   providerId: string;
   fallbackAccountId: string;
+  fromLabel?: string;
   disconnect?: true;
 };
 
@@ -176,6 +177,10 @@ export class CrewTurn {
     if (pause && !isRest(this.phase))
       this.phase.end = this.end === "stop" ? { kind: "stop" } : undefined;
     return pause;
+  }
+
+  get queuedAccountSwitch(): QueuedAccountSwitch | undefined {
+    return this.pendingAccountSwitch;
   }
 
   queueAccountSwitch(next: QueuedAccountSwitch): void {

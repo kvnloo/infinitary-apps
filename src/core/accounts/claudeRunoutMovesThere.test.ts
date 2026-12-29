@@ -1,4 +1,5 @@
 import type { AccountView } from "@shared/accounts";
+import { said as makeSaid } from "@shared/i18n/said";
 import type { ComputerSignIns } from "@shared/signIns";
 import { describe, expect, it } from "vitest";
 import { computerSelectors, computersSaying } from "../../../tests/helpers/accountSelectors";
@@ -227,5 +228,172 @@ describe("the account the first mate's cut-off wake reads as moving there", () =
     const reset = { ...SPENT, resetsAt: NOW - 1 };
     const accounts = [claude("max", { cutOff: reset }), claude("pro")];
     expect(target(accounts)("t1", `max@${MINI}`)).toBeUndefined();
+  });
+});
+
+// Outside report #3344: model-specific/model-group spent holds (modelHolds) on a
+// work computer must trigger automatic failover just like whole-account cutOff,
+// and non-transient { ok: false } switch refusals must be surfaced instead of dropped.
+describe("model holds and surfaced refusals on a computer that runs work (#3344)", () => {
+  const MODEL_HOLD = {
+    model: CLAUDE_MODEL.id,
+    since: NOW - 60_000,
+    resetsAt: NOW + 3 * 24 * 60 * 60 * 1000,
+    limit: "opus",
+  };
+
+  it("moves a task off a Claude account whose model is held by modelHolds when a sibling has room", async () => {
+    const { state, sync } = world({
+      [MINI]: [claude("max", { modelHolds: [MODEL_HOLD] }), claude("pro")],
+    });
+    sync();
+    await Promise.resolve();
+    expect(state.moves).toEqual([{ taskId: "t1", to: `pro@${MINI}`, from: "max@example.com" }]);
+  });
+
+  it("does not move a task whose model is not held by modelHolds on that account", async () => {
+    const { state, sync } = world(
+      {
+        [MINI]: [claude("max", { modelHolds: [MODEL_HOLD] }), claude("pro")],
+      },
+      { provider: "anthropic-claude", id: "claude-sonnet-5-5" },
+    );
+    sync();
+    await Promise.resolve();
+    expect(state.moves).toEqual([]);
+  });
+
+  it("surfaces a non-transient { ok: false } switch refusal once instead of silently dropping it", async () => {
+    const computers: Record<string, AccountView[]> = {
+      [MINI]: [claude("max", { cutOff: SPENT }), claude("pro")],
+    };
+    const said = (deviceId: string) => (computers[deviceId] ? signIns(computers[deviceId]) : null);
+    let tick = () => {};
+    let allow = false;
+    const failures: { taskId: string; from: string; detail: string }[] = [];
+    const moved: string[] = [];
+    let bound = `max@${MINI}`;
+    startClaudeAccountCards({
+      computerIds: () => [MINI],
+      computers: () => computersSaying(said, { now: () => NOW, names: { [MINI]: "Mac mini" } }),
+      selectors: () => computerSelectors(said, { now: () => NOW, projectOf: () => "site" }),
+      tasks: {
+        listActive: () => [
+          { id: "t1", title: "Fix the login page", deviceId: MINI } as unknown as TaskRecord,
+        ],
+      },
+      boundAccount: () => bound,
+      waitsToRun: () => false,
+      servedModel: () => CLAUDE_MODEL,
+      switchAccount: async (_taskId, to) => {
+        if (!allow) {
+          return {
+            ok: false,
+            said: makeSaid("crewmateSwitchNotForProject", { task: "t1" }),
+          };
+        }
+        moved.push(to);
+        bound = to;
+        return { ok: true, said: { m: "crewmateSwitchDone" } as never };
+      },
+      couldNotMove: (taskId, from, error) => {
+        failures.push({
+          taskId,
+          from,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+      cards: { raiseHostCard: () => {}, withdrawHostCard: () => {} },
+      ticker: {
+        register: (_name, _cadence, run) => {
+          tick = () => run(NOW);
+          return () => {};
+        },
+      },
+    });
+
+    tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ taskId: "t1", from: "max@example.com" });
+    expect(failures[0]?.detail.length).toBeGreaterThan(0);
+
+    // Repeat tick with the same standing refusal does not spam duplicate notices.
+    tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(failures).toHaveLength(1);
+
+    // Once the refusal clears, the move succeeds cleanly.
+    allow = true;
+    tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(moved).toEqual([`pro@${MINI}`]);
+  });
+
+  it("does not raise a ping-pong whole-account switch card when two Claude accounts both hold the same model via modelHolds", async () => {
+    const said: ComputerSignIns = {
+      ...signIns(
+        [claude("max", { modelHolds: [MODEL_HOLD] }), claude("pro", { modelHolds: [MODEL_HOLD] })],
+        {
+          max: 40,
+          pro: 80,
+        },
+      ),
+      served: [
+        { accountId: "max", models: [CLAUDE_MODEL] },
+        { accountId: "pro", models: [CLAUDE_MODEL] },
+      ],
+    };
+    const cards = new Map<string, { id: string; body?: string }>();
+    let tick = () => {};
+    startClaudeAccountCards({
+      computerIds: () => [MINI],
+      computers: () =>
+        computersSaying((id) => (id === MINI ? said : null), {
+          now: () => NOW,
+          names: { [MINI]: "Mac mini" },
+        }),
+      selectors: () =>
+        computerSelectors((id) => (id === MINI ? said : null), {
+          now: () => NOW,
+          projectOf: () => "site",
+        }),
+      tasks: {
+        listActive: () => [
+          {
+            id: "t1",
+            title: "Fix the login page",
+            deviceId: MINI,
+            projectId: "site",
+          } as unknown as TaskRecord,
+        ],
+      },
+      boundAccount: () => `max@${MINI}`,
+      waitsToRun: () => false,
+      servedModel: () => CLAUDE_MODEL,
+      switchAccount: async () => ({
+        ok: true,
+        said: makeSaid("crewmateSwitchDone", { task: "t1", account: "pro" }),
+      }),
+      couldNotMove: (_id, _from, err) => {
+        throw err;
+      },
+      cards: {
+        raiseHostCard: (card) => cards.set(card.id, card as { id: string; body?: string }),
+        withdrawHostCard: (id) => cards.delete(id),
+      },
+      ticker: {
+        register: (_name, _cadence, run) => {
+          tick = () => run(NOW);
+          return () => {};
+        },
+      },
+    });
+    tick();
+    await Promise.resolve();
+    expect(cards.size).toBe(0);
   });
 });

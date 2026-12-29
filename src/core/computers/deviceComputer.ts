@@ -49,6 +49,12 @@ export function signInsNowOf(said: Omit<ComputerSignIns, "served">, now: number)
       onTerminalLogin: row.claudeLogin === "terminal" || row.antigravityLogin === "terminal",
       onAccess: row.access !== undefined,
       spent: standingCutOff(row, now)?.class === "no_headroom",
+      ...(() => {
+        const heldModels = (row.modelHolds ?? [])
+          .filter((hold) => hold.resetsAt > now)
+          .map((hold) => hold.model);
+        return heldModels.length > 0 ? { heldModels } : {};
+      })(),
       ...(row.organization ? { organization: row.organization } : {}),
     })),
     allowance: said.quota,

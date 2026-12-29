@@ -190,6 +190,10 @@ function nowHere(options: HomeComputerOptions): SignInsNow {
         },
         onAccess: claude && vault.accessSync(account.id) !== undefined,
         spent: vault.heldSpent(account.id),
+        ...(() => {
+          const heldModels = vault.heldModels(account.id);
+          return heldModels.length > 0 ? { heldModels } : {};
+        })(),
         ...(organization ? { organization } : {}),
       };
     }),

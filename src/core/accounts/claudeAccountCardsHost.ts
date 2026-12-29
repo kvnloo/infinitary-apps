@@ -49,11 +49,12 @@ function claudeAccountsAt(computers: ClaudeComputers, computer: string | null) {
   if (!now) return null;
   return now.accounts
     .filter((account) => account.providerId === CLAUDE_PROVIDER_ID)
-    .map(({ id, label, enabled, spent }) => ({
+    .map(({ id, label, enabled, spent, heldModels }) => ({
       id: accountKeyOn(computer, id),
       label,
       enabled,
       spent,
+      ...(heldModels?.length ? { heldModels } : {}),
     }));
 }
 
@@ -74,10 +75,11 @@ export function claudeRunOutTarget(deps: {
 }): (taskId: string, fromKey: string, cause?: "disconnect") => string | undefined {
   return (taskId, fromKey, cause) => {
     const { deviceId: computer, accountId } = accountOnKey(fromKey);
-    const account = claudeAccountsAt(deps.computers(), computer)?.find((row) => row.id === fromKey);
-    if (!account || (!account.spent && cause !== "disconnect")) return undefined;
     const model = deps.servedModel(taskId);
     if (model?.provider !== CLAUDE_PROVIDER_ID) return undefined;
+    const account = claudeAccountsAt(deps.computers(), computer)?.find((row) => row.id === fromKey);
+    const spentForModel = account?.spent || account?.heldModels?.includes(model.id) === true;
+    if (!account || (!spentForModel && cause !== "disconnect")) return undefined;
     const selector = deps.selectors().at(computer);
     const to = selector.runOutTarget(
       CLAUDE_PROVIDER_ID,
@@ -137,6 +139,8 @@ export function startClaudeAccountCards(deps: {
   ) => Promise<{ ok: boolean; said: Said }>;
   /** A move that threw, said on the task with the account it could not leave. */
   couldNotMove: (taskId: string, fromLabel: string, error: unknown) => void;
+  /** Optional localized handler for non-transient `{ ok: false, said }` switch refusals (#3344). */
+  refused?: (taskId: string, fromLabel: string, said: Said) => void;
   cards: ClaudeAccountCardsOptions["cards"];
   offerAnswers?: ClaudeAccountCardsOptions["offerAnswers"];
   ticker: Pick<Ticker, "register">;
@@ -195,6 +199,7 @@ export function startClaudeAccountCards(deps: {
       target,
       move: deps.switchAccount,
       failed: deps.couldNotMove,
+      ...(deps.refused ? { refused: deps.refused } : {}),
     });
     const cards = new ClaudeAccountCards({
       accounts: cardAccounts,

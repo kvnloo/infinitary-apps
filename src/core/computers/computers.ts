@@ -103,6 +103,8 @@ export type AccountNow = {
   onAccess: boolean;
   /** A spent allowance cut it off (`no_headroom`) and its reset has not come. */
   spent: boolean;
+  /** Models of this account held by a spent allowance (`modelHolds`) whose reset has not come (#3344). */
+  heldModels?: readonly string[];
   /** The organization a Claude account's client last named. */
   organization?: string;
 };
