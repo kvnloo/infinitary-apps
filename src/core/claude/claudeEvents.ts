@@ -71,7 +71,7 @@ export type ClaudeRateLimit = {
   overageDisabledReason?: string;
   /** The session says it is answering on extra usage right now. */
   usingOverage?: boolean;
-  /** The client's `errorCode`: `credits_required` when the model asked for needs usage credits. */
+  /** The client's `errorCode`: `credits_required` (or another credit/overage code) when the model needs usage credits. */
   errorCode?: string;
 };
 
@@ -573,15 +573,35 @@ function readRateLimit(info: unknown): ClaudeRateLimit | undefined {
   };
 }
 
+const CREDIT_ERROR_CODE = /credit|overage|extra_usage/i;
+
 /**
- * A refused reading that names usage credits rather than the plan: the
- * client's `credits_required` (it then reports `rejected` against a plan
- * window that still has room), or a refused overage window.
+ * A rejected reading whose own typed fields show the plan window is not what
+ * was spent: a credit, overage, or extra-usage `errorCode` (such as
+ * `credits_required`) while the window is not reported full, or a reported
+ * `utilization` strictly below 1 (the window itself still has room). Such a
+ * reading must neither zero the plan meter nor hold the whole account while
+ * the plan has room.
+ */
+export function isRejectedWithPlanRoom(reading: ClaudeRateLimit): boolean {
+  if (reading.status !== "rejected") return false;
+  if (reading.utilization !== undefined && reading.utilization >= 1) return false;
+  if (reading.errorCode !== undefined && CREDIT_ERROR_CODE.test(reading.errorCode)) {
+    return true;
+  }
+  if (reading.utilization !== undefined && reading.utilization < 1) return true;
+  return false;
+}
+
+/**
+ * A refused reading that names usage credits rather than the plan: a rejected
+ * reading whose own fields show the plan window still has room or asks for
+ * usage credits (`isRejectedWithPlanRoom`), or a refused overage window.
  */
 function needsCredits(reading: ClaudeRateLimit): boolean {
   if (reading.status !== "rejected") return false;
   return (
-    reading.errorCode === "credits_required" ||
+    isRejectedWithPlanRoom(reading) ||
     (reading.windowId !== undefined && boundsNothing(reading.windowId))
   );
 }

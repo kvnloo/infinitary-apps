@@ -419,6 +419,110 @@ describe("extra usage in the pushed reading", () => {
       resetsAt: 1_763_074_800_000,
     });
   });
+
+  // Issue #3412: credit/overage/extra-usage errorCodes or a rejected plan
+  // window reporting utilization < 1 still name the refused model so plan room
+  // keeps the hold model-scoped, while unmarked, generic non-credit, or
+  // full-window refusals keep account-wide scope.
+  it("names the model for credit error codes or under-full rejected readings, and omits it for unmarked, generic, or full refusals", () => {
+    const failedWith = (rateLimitInfo: Record<string, unknown>) => {
+      const state = createNormalizerState();
+      state.model = "claude-fable-5-2";
+      fmEventsFromClaudeMessage(
+        { type: "rate_limit_event", rate_limit_info: rateLimitInfo },
+        "task-1",
+        state,
+      );
+      return fmEventsFromClaudeMessage(
+        successResult({ is_error: true, api_error_status: 429, result: "Usage credits required." }),
+        "task-1",
+        state,
+      ).failure?.cutOff;
+    };
+    const resetsAt = 1_763_074_800;
+    const resetsAtMs = resetsAt * 1000;
+
+    // Unrecognized credit/extra-usage/overage errorCodes (with omitted utilization).
+    for (const errorCode of [
+      "extra_usage_required",
+      "model_credits_required",
+      "overage_required",
+    ]) {
+      expect(
+        failedWith({
+          status: "rejected",
+          resetsAt,
+          rateLimitType: "five_hour",
+          errorCode,
+          overageStatus: "rejected",
+          overageDisabledReason: "out_of_credits",
+        }),
+      ).toEqual({ class: "no_headroom", resetsAt: resetsAtMs, model: "claude-fable-5-2" });
+    }
+
+    // Rejected plan window whose own utilization reports room (< 1), with or without an unrecognized errorCode.
+    expect(
+      failedWith({
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        utilization: 0.3,
+        overageStatus: "rejected",
+      }),
+    ).toEqual({ class: "no_headroom", resetsAt: resetsAtMs, model: "claude-fable-5-2" });
+    expect(
+      failedWith({
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        utilization: 0.3,
+        errorCode: "model_not_in_plan",
+        overageStatus: "rejected",
+      }),
+    ).toEqual({ class: "no_headroom", resetsAt: resetsAtMs, model: "claude-fable-5-2" });
+
+    // Controls: unmarked refusal, bare canUserPurchaseCredits, generic non-credit
+    // errorCode without utilization, or full window (utilization: 1) stay account-wide.
+    for (const accountWide of [
+      {
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        overageStatus: "rejected",
+      },
+      {
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        utilization: 1,
+        overageStatus: "rejected",
+        overageDisabledReason: "out_of_credits",
+        canUserPurchaseCredits: true,
+      },
+      {
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        canUserPurchaseCredits: true,
+        overageStatus: "rejected",
+      },
+      {
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        errorCode: "plan_limit_exceeded",
+      },
+      {
+        status: "rejected",
+        resetsAt,
+        rateLimitType: "five_hour",
+        utilization: 1,
+        errorCode: "credits_required",
+      },
+    ]) {
+      expect(failedWith(accountWide)).toEqual({ class: "no_headroom", resetsAt: resetsAtMs });
+    }
+  });
 });
 
 describe("client background membership", () => {

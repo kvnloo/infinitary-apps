@@ -17,7 +17,7 @@ import {
 import type { LimitRefusal } from "@shared/signIns";
 import { AntigravityHome } from "../antigravity/antigravityHome";
 import type { ClaudeAccess } from "../claude/claudeAccess";
-import type { ClaudeRateLimit } from "../claude/claudeEvents";
+import { type ClaudeRateLimit, isRejectedWithPlanRoom } from "../claude/claudeEvents";
 import {
   claudeCredentialStamp,
   clearKeychainLock,
@@ -504,10 +504,9 @@ export function ownAllowance(
       },
       rateLimit: (accountId, said, refresh) => {
         if (!said.windowId) return;
-        const reading: ClaudeRateLimit =
-          said.errorCode === "credits_required" && said.status === "rejected"
-            ? { ...said, status: "allowed" }
-            : said;
+        const reading: ClaudeRateLimit = isRejectedWithPlanRoom(said)
+          ? { ...said, status: "allowed" }
+          : said;
         const windowId = said.windowId;
         const at = now();
         const before = pushed.windowsFor(accountId);

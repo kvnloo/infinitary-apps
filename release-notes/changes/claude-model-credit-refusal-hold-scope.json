@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "claude-model-credit-refusal-hold-scope",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Model-specific Claude credit refusals no longer pause unrelated Claude models",
+      "body": "When Claude refuses a credits-only model with a rate-limit event carrying a credit or extra-usage error code or reporting remaining room on the plan window, Infinitary now keeps the hold scoped to that model and leaves the account's plan meter intact instead of pausing the whole Claude account. Genuine plan exhaustion still holds the account.",
+      "noPicture": "This fixes how Claude model credit refusals are classified behind the scenes without changing any view.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

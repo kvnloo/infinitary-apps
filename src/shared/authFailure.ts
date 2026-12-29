@@ -250,9 +250,10 @@ export type ClaudeSignal = {
   /** That reading's `overageStatus`: whether extra usage answers past the plan window. */
   overageStatus?: string;
   /**
-   * That reading says the refused model needs usage credits: its
-   * `errorCode` is `credits_required`, or what it refused is an overage
-   * window rather than one of the plan's.
+   * That reading says the refused model needs usage credits or did not exhaust
+   * the plan window: a credit, overage, or extra-usage `errorCode` while the
+   * window is not reported full, a rejected plan window reporting
+   * `utilization < 1`, or a refused overage window.
    */
   creditsRequired?: boolean;
   /** The model the turn asked for. */

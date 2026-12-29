@@ -17,6 +17,7 @@ import {
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ownAllowance } from "../accounts/ownAccounts";
 import { ClaudeAuthBackend } from "../claude/claudeAuth";
+import { createNormalizerState, fmEventsFromClaudeMessage } from "../claude/claudeEvents";
 import { claudeAvailableModels, claudeModelName } from "../claude/claudeModels";
 import { absentKeychain } from "../host";
 import { appPathsFor } from "../paths";
@@ -593,5 +594,126 @@ describe("a credits-only model refused while the plan has room", () => {
     expect(run.settings.getFirstmateModel()).toEqual(FABLE);
     expect(prompts(run).at(-1)).toContain("are you there?");
     run.agent.dispose();
+  });
+
+  // Issue #3412: an unrecognized credit marker on a rejected Fable rate-limit
+  // event must hold Fable alone without zeroing the plan meter while the plan
+  // has room, while full-window or generic plan-limit refusals still hold the
+  // whole account even when cached plan readings showed room.
+  it("scopes an unrecognized Claude credit marker to the model when the plan has room, and to the account for full-window or generic plan-limit refusals", async () => {
+    async function replayRefusal(planUsed: number, rateLimitInfo: Record<string, unknown>) {
+      week.used = planUsed;
+      const root = scratchDir("credits-unrecognized-app-");
+      const db = freshDatabase();
+      seedAccount(appPathsFor(root).accountsDir);
+      const run = await boot(root, db, [FABLE, OPUS]);
+      await run.agent.converse("hello");
+      await tick();
+      const seat = run.sessions.at(-1) as FakeSession;
+      const state = createNormalizerState();
+      state.model = FABLE.id;
+      const pushed = fmEventsFromClaudeMessage(
+        { type: "rate_limit_event", rate_limit_info: rateLimitInfo },
+        "firstmate",
+        state,
+      );
+      if (pushed.rateLimit) run.homeQuota.recordClaudeRateLimit(ACCOUNT, pushed.rateLimit);
+      const result = fmEventsFromClaudeMessage(
+        {
+          type: "result",
+          subtype: "success",
+          is_error: true,
+          api_error_status: 429,
+          result: "This model requires usage credits.",
+          total_cost_usd: 0,
+          modelUsage: {},
+        },
+        "firstmate",
+        state,
+      );
+      seat.emit({
+        type: "turn_failed",
+        taskId: "firstmate",
+        error: result.failure?.error ?? "failed",
+        ...(result.failure?.cutOff ? { cutOff: result.failure.cutOff } : {}),
+      });
+      seat.emit({ type: "turn_end", taskId: "firstmate" });
+      seat.emit({ type: "turn_closed" });
+      seat.resolveNextPrompt();
+      await tick();
+      await run.quota.refresh("demand");
+      return run;
+    }
+
+    const resetsAt = Math.floor(MONTH_RESET / 1000);
+
+    // With plan room: only Fable is held, plan meter stays intact, Opus serves.
+    const withRoom = await replayRefusal(30, {
+      status: "rejected",
+      resetsAt,
+      rateLimitType: "five_hour",
+      utilization: 0.3,
+      errorCode: "extra_usage_required",
+      overageStatus: "rejected",
+      overageDisabledReason: "out_of_credits",
+      isUsingOverage: false,
+    });
+    expect(withRoom.vault.cutOff(ACCOUNT)).toBeUndefined();
+    expect(withRoom.vault.modelHolds.held(ACCOUNT, FABLE.id)).toMatchObject({
+      resetsAt: MONTH_RESET,
+    });
+    expect(withRoom.vault.modelHolds.held(ACCOUNT, OPUS.id)).toBeUndefined();
+    expect(refusals(withRoom)).toEqual([]);
+    withRoom.agent.dispose();
+
+    // Control 1: 0% plan remaining -> account-wide no_headroom hold stands.
+    const spent = await replayRefusal(100, {
+      status: "rejected",
+      resetsAt,
+      rateLimitType: "five_hour",
+      utilization: 0.3,
+      errorCode: "extra_usage_required",
+      overageStatus: "rejected",
+      overageDisabledReason: "out_of_credits",
+      isUsingOverage: false,
+    });
+    expect(spent.vault.cutOff(ACCOUNT)).toMatchObject({
+      class: "no_headroom",
+      resetsAt: MONTH_RESET,
+    });
+    expect(spent.vault.modelHolds.held(ACCOUNT, FABLE.id)).toBeUndefined();
+    spent.agent.dispose();
+
+    // Control 2: full plan window (utilization: 1) with canUserPurchaseCredits: true
+    // holds the whole account even if cached plan usage was only 30%.
+    const fullWithPurchase = await replayRefusal(30, {
+      status: "rejected",
+      resetsAt,
+      rateLimitType: "five_hour",
+      utilization: 1,
+      overageStatus: "rejected",
+      overageDisabledReason: "out_of_credits",
+      canUserPurchaseCredits: true,
+    });
+    expect(fullWithPurchase.vault.cutOff(ACCOUNT)).toMatchObject({
+      class: "no_headroom",
+      resetsAt: MONTH_RESET,
+    });
+    expect(fullWithPurchase.vault.modelHolds.held(ACCOUNT, FABLE.id)).toBeUndefined();
+    fullWithPurchase.agent.dispose();
+
+    // Control 3: generic non-credit errorCode omitting utilization holds the whole account.
+    const genericError = await replayRefusal(30, {
+      status: "rejected",
+      resetsAt,
+      rateLimitType: "five_hour",
+      errorCode: "plan_limit_exceeded",
+    });
+    expect(genericError.vault.cutOff(ACCOUNT)).toMatchObject({
+      class: "no_headroom",
+      resetsAt: MONTH_RESET,
+    });
+    expect(genericError.vault.modelHolds.held(ACCOUNT, FABLE.id)).toBeUndefined();
+    genericError.agent.dispose();
   });
 });

@@ -300,7 +300,13 @@ Three product-neutral classes ride `turn_failed.cutOff` (`src/shared/events.ts`)
 - `no_headroom`: a pushed rate-limit `status: "rejected"` in the same failed turn, with `rate_limit` or no typed error at all; it carries that reading's `resetsAt` (epoch ms).
   A reading whose `overageStatus` is `allowed` or `allowed_warning` is not one: extra usage still answers past the plan window there ("Credits past the allowance"), so a turn that failed on it is an ordinary failed turn.
   `rate_limit` alone is not enough: the client also types a transient capacity 429 and a model it has switched off that way, so without the vendor's rejected reading it is an ordinary failed turn, and a typed error that is not a cut-off beats a reading.
-  A rejected reading that asks for usage credits (`errorCode: "credits_required"`, or a refused overage window) names the turn's model on the cut-off (`CutOff.model`): a model that runs only on extra usage refused it, not the plan ("A hold on one model" below).
+  A rejected reading that asks for usage credits or reports plan room (a credit,
+  overage,
+  or extra-usage `errorCode` such as `credits_required` while the window is not full,
+  `utilization < 1`,
+  or a refused overage window) names the turn's model on the cut-off (`CutOff.model`):
+  a model that runs only on extra usage refused it,
+  not the plan ("A hold on one model" below).
   So does a loop that stopped on its own bound (`error_max_turns`, `error_max_budget_usd`, `error_max_structured_output_retries`): its requests were answered, so a reading it saw on the way is not why it stopped.
   Only an API stop (`success` with `is_error`, or `error_during_execution`) can be read as a spent allowance; the real client against a stub API returning the vendor's `rejected` headers pushes the reading before it reports the error (`claudeFirstmateSession.integration.test.ts`).
 

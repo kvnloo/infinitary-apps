@@ -77,4 +77,77 @@ describe("a computer hearing its Claude client's plan windows", () => {
         ?.percentRemaining,
     ).toBe(40);
   });
+
+  // Issue #3412: model-only credit refusals carrying a credit/extra-usage
+  // errorCode or utilization < 1 must not zero the plan window, while full-window
+  // or generic plan-limit refusals still zero it.
+  it("does not zero the plan window for credit error codes or under-full rejected readings, and still zeroes for full or generic plan-limit refusals", () => {
+    const sensed: QuotaProviderView = {
+      provider: "claude",
+      label: "Claude",
+      accountId: "acct-1",
+      status: "ok",
+      windows: [
+        { id: "five_hour", label: "5h", percentRemaining: 70, resetsAtMs: NOW + 3_600_000 },
+      ],
+    } as QuotaProviderView;
+
+    for (const reading of [
+      {
+        status: "rejected" as const,
+        windowId: "five_hour",
+        resetsAt: NOW + 3_600_000,
+        errorCode: "extra_usage_required",
+      },
+      {
+        status: "rejected" as const,
+        windowId: "five_hour",
+        resetsAt: NOW + 3_600_000,
+        errorCode: "overage_required",
+      },
+      {
+        status: "rejected" as const,
+        windowId: "five_hour",
+        resetsAt: NOW + 3_600_000,
+        utilization: 0.3,
+      },
+    ]) {
+      const reads: string[] = [];
+      const words = wordsHere();
+      words.rateLimit("acct-1", reading, () => reads.push("pushed"));
+      expect(reads).toEqual([]);
+      expect(
+        words.overlay(sensed, NOW).windows.find((window) => window.id === "five_hour")
+          ?.percentRemaining,
+      ).toBe(70);
+    }
+
+    // Controls: full-window (utilization: 1) and generic non-credit errorCode
+    // without utilization still zero the meter and trigger a refresh.
+    for (const accountWide of [
+      {
+        status: "rejected" as const,
+        windowId: "five_hour",
+        resetsAt: NOW + 3_600_000,
+        utilization: 1,
+        overageStatus: "rejected" as const,
+        overageDisabledReason: "out_of_credits",
+      },
+      {
+        status: "rejected" as const,
+        windowId: "five_hour",
+        resetsAt: NOW + 3_600_000,
+        errorCode: "plan_limit_exceeded",
+      },
+    ]) {
+      const full = wordsHere();
+      const fullReads: string[] = [];
+      full.rateLimit("acct-1", accountWide, () => fullReads.push("pushed"));
+      expect(fullReads).toEqual(["pushed"]);
+      expect(
+        full.overlay(sensed, NOW).windows.find((window) => window.id === "five_hour")
+          ?.percentRemaining,
+      ).toBe(0);
+    }
+  });
 });
