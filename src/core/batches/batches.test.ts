@@ -778,6 +778,78 @@ describe("merging a batch of several", () => {
     expect([...home.host.pulls.keys()]).toEqual([31]);
   });
 
+  // Issue #3414: a clashing open batch cannot merge regardless of how pending checks finish,
+  // so it recombines at once; behind-without-clash, clean, and computing batches keep waiting.
+  it("combines a clashing batch again at once while checks are pending", async () => {
+    const home = await batchOfTwo();
+    const first = home.open().head;
+    const pushesBefore = home.heard.pushes.length;
+    home.host.report([{ name: "build", state: "pending" }]);
+    home.host.branches.set("main", "2b4d6f8a0c1e3a5c7e9b1d3f5a7c9e1b3d5f7a9c");
+    home.conflicting.add("t-export");
+    home.host.ready("conflict");
+
+    await home.pass();
+
+    expect(home.host.merges).toEqual([]);
+    expect(home.open().base).toBe("2b4d6f8a0c1e3a5c7e9b1d3f5a7c9e1b3d5f7a9c");
+    expect(home.open().head).not.toBe(first);
+    expect(home.members()).toEqual(["t-parser"]);
+    expect(home.place(EXPORT)).toEqual({ state: "left-out", reason: LEFT_OUT_WORDS.conflict });
+    expect(home.heard.pushes.length).toBe(pushesBefore + 1);
+    expect(home.heard.pushes.at(-1)).toEqual({
+      branch: "infinitary-batch/3fa9c1d2",
+      head: home.open().head,
+      expected: first,
+    });
+    expect([...home.host.pulls.keys()]).toEqual([31]);
+  });
+
+  it("keeps waiting on pending checks when the batch is only behind, clean, or computing", async () => {
+    for (const readiness of ["behind", "clean", "computing"] as const) {
+      const home = await batchOfTwo();
+      const first = home.open().head;
+      const pushesBefore = home.heard.pushes.length;
+      home.host.report([{ name: "build", state: "pending" }]);
+      home.host.branches.set("main", "2b4d6f8a0c1e3a5c7e9b1d3f5a7c9e1b3d5f7a9c");
+      home.host.ready(readiness);
+
+      await home.pass();
+
+      expect(home.open().head, readiness).toBe(first);
+      expect(home.heard.pushes.length, readiness).toBe(pushesBefore);
+      expect(home.host.merges, readiness).toEqual([]);
+    }
+  });
+
+  it("does not raise a no-checks wake when recombining a clashing batch whose checks have not started", async () => {
+    const home = await batchOfTwo();
+    const first = home.open().head;
+    home.host.branches.set("main", "2b4d6f8a0c1e3a5c7e9b1d3f5a7c9e1b3d5f7a9c");
+    home.host.ready("conflict");
+    home.advance(3 * 60 * 60_000);
+
+    await home.pass();
+
+    expect(home.heard.noneStarted).toEqual([]);
+    expect(home.open().head).not.toBe(first);
+    expect(home.open().base).toBe("2b4d6f8a0c1e3a5c7e9b1d3f5a7c9e1b3d5f7a9c");
+  });
+
+  it("still holds for failed checks rather than recombining away a red check reading when the batch also clashes", async () => {
+    const home = await batchOfTwo();
+    const first = home.open().head;
+    const pushesBefore = home.heard.pushes.length;
+    home.host.report([failed("build")]);
+    home.host.ready("conflict");
+
+    await home.pass();
+
+    expect(home.open().head).toBe(first);
+    expect(home.open().hold?.reason).toBe("checks");
+    expect(home.heard.pushes.length).toBe(pushesBefore);
+  });
+
   it("closes a change's own pull request with a link once its batch merged", async () => {
     const home = setup();
     home.approve({ ...PARSER, number: 27 });

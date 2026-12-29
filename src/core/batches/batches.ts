@@ -1079,7 +1079,11 @@ export class Batches {
   }
 
   /** The open batch, from the host's reading of its pull request and checks. */
-  private async follow(repo: RepoView, record: BatchRecord): Promise<BatchRecord> {
+  private async follow(
+    repo: RepoView,
+    record: BatchRecord,
+    justCombined = false,
+  ): Promise<BatchRecord> {
     const forge = this.options.forgeFor(repo);
     let open = record.open as OpenBatch;
     if (!this.atBatchAddress(repo, open)) return record;
@@ -1281,7 +1285,7 @@ export class Batches {
       }),
     });
     this.read(repo.id, open.head, items, checks);
-    if (summary.overall === "pending" && noneStartedOn(checks))
+    if (summary.overall === "pending" && pull.readiness !== "conflict" && noneStartedOn(checks))
       record = this.noneStarted(repo, record);
     if (summary.overall === "red") {
       const held = hold(record, {
@@ -1308,10 +1312,18 @@ export class Batches {
     }
     // Checks that run again end a hold of failed checks: the repair judged a flake.
     if (open.hold?.reason === "checks") record = this.save(repo.id, release(record));
+    // A batch that clashes with the default branch cannot merge regardless of how its
+    // checks end, so combine it again at once instead of waiting for pending checks (#3414).
+    // On the immediate read-back right after a combine push, wait for the next pass so a
+    // host that has not refreshed mergeability yet cannot spin in a recursive push loop.
+    if (pull.readiness === "conflict") {
+      record = this.notMerging(repo, record);
+      return justCombined ? record : this.recombine(repo, record, "none");
+    }
     if (summary.overall === "pending") return this.notMerging(repo, record);
     // The host's own reading of a moved default branch, with no rule of the app's.
-    if (pull.readiness === "behind" || pull.readiness === "conflict")
-      return this.recombine(repo, record, "none");
+    if (pull.readiness === "behind")
+      return justCombined ? record : this.recombine(repo, record, "none");
     // A merge the host refused at this version is never sent again: Try again makes a new one.
     if (open.hold?.reason === "merge-way" && open.hold.head === open.head && open.hold.detail)
       return record;
@@ -1580,7 +1592,7 @@ export class Batches {
         );
       return next;
     }
-    return this.follow(repo, next);
+    return this.follow(repo, next, true);
   }
 
   /** Read a project's allowed merges where it lives and keep them, for the choice in Settings. */

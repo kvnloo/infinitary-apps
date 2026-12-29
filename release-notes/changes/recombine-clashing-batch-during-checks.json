@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "recombine-clashing-batch-during-checks",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Clashing batched pull requests now recombine immediately instead of waiting for running checks",
+      "body": "When an outside merge into the default branch introduces a merge conflict on an open batched pull request while its checks are still running, Infinitary now recombines the batch onto the moved default branch right away instead of waiting for the doomed check run to finish. Batches that are merely behind the default branch with no conflict continue waiting for their running checks.",
+      "noPicture": "This fixes batched pull request scheduling behind the scenes without changing any view.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

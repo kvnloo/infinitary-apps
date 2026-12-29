@@ -591,6 +591,7 @@ export function setup(
     held: [] as BatchHeld[],
     /** Each pass that found a batch whose checks passed unmerged past `BATCH_UNMERGED_WAKE_MS`. */
     unmerged: [] as BatchUnmerged[],
+    noneStarted: [] as { repoId: string; head: string; waitedMs: number }[],
     /** Each failure of a held batch's early run with its fix: the fix's task and the checks that failed. */
     trialFailed: [] as { task: string; failed: string[] | undefined }[],
     /** Each early run with a confirmed fix that did not start, though nothing was left out. */
@@ -702,6 +703,8 @@ export function setup(
       addressMoved: (change, reason) => heard.addressMoved.push({ taskId: change.taskId, reason }),
       held: (held) => heard.held.push(held),
       unmerged: (facts) => heard.unmerged.push(facts),
+      noneStarted: ({ repo, open, waitedMs }) =>
+        heard.noneStarted.push({ repoId: repo.id, head: open.head, waitedMs }),
       trialFailed: ({ trial }) =>
         heard.trialFailed.push({ task: trial.task, failed: trial.failed }),
       trialNotStarted: ({ taskId, head, reason, retry }) =>
