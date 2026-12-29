@@ -188,7 +188,7 @@ export function startFirstLaunch(options: {
           githubSignedIn: () => new ForgeSignInStore(paths.forgesDir).present(GITHUB_COM),
           now,
         },
-        { version: host.app.version, source: bundledSource(notesDir, host.app.version) },
+        { version: host.app.version, source: () => bundledSource(notesDir, host.app.version) },
       )
     : null;
   const reconcileReleaseNotes = () => {

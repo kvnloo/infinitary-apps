@@ -58,6 +58,30 @@ describe("version tracking", () => {
     expect(f.settings.getReleaseTracking()).toEqual(before);
   });
 
+  // Issue #3403: a lazy source reader is not called on same-version restarts or unreadable versions.
+  it("never calls a lazy source reader on same-version restarts or unreadable versions", () => {
+    const f = fixture();
+    let reads = 0;
+    const lazySource = () => {
+      reads += 1;
+      return SOURCE;
+    };
+    expect(
+      recordLaunch(f.settings, { version: "not-a-semver", source: lazySource }, () => 1001).outcome,
+    ).toBe("unreadable");
+    expect(reads).toBe(0);
+
+    expect(
+      recordLaunch(f.settings, { version: "0.1.27", source: lazySource }, () => 1002).outcome,
+    ).toBe("seeded");
+    expect(reads).toBe(1);
+
+    expect(
+      recordLaunch(f.settings, { version: "0.1.27", source: lazySource }, () => 1003).outcome,
+    ).toBe("unchanged");
+    expect(reads).toBe(1);
+  });
+
   it("records a downgrade as the lower baseline, which a later upgrade compares against", () => {
     const f = fixture();
     f.launch("0.1.28");

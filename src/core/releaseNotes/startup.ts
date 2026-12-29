@@ -8,7 +8,12 @@ import {
   starAskOf,
 } from "@shared/releaseTracking";
 import { compareSemver, parseSemver } from "@shared/semver";
-import { type LaunchOutcome, recordLaunch, type TrackingStore } from "../releaseTracking";
+import {
+  type LaunchOutcome,
+  type ReleaseSourceInput,
+  recordLaunch,
+  type TrackingStore,
+} from "../releaseTracking";
 import {
   type HeroPicture,
   highlights,
@@ -39,7 +44,11 @@ export type CatalogLoad =
       catalog: Catalog;
       picturesDir: string;
     }
-  | { kind: "unavailable" };
+  | {
+      kind: "unavailable";
+      /** The matching release source commit when already read from the same file, else null. */
+      source?: string | null;
+    };
 
 /**
  * The catalog in `resourcesDir`, for exactly the running version. Missing,
@@ -48,18 +57,23 @@ export type CatalogLoad =
 export function loadCatalog(resourcesDir: string, version: string): CatalogLoad {
   try {
     const value = JSON.parse(readFileSync(join(resourcesDir, "release-notes.json"), "utf8")) as {
-      release?: { sourceCommit?: unknown };
+      release?: { version?: unknown; sourceCommit?: unknown };
     };
-    const sourceCommit = value.release?.sourceCommit;
-    if (typeof sourceCommit !== "string") return { kind: "unavailable" };
-    if (verifyCatalog(value, { version, sourceCommit }).length > 0) return { kind: "unavailable" };
+    const release = value.release;
+    const source =
+      release?.version === version && typeof release.sourceCommit === "string"
+        ? release.sourceCommit
+        : null;
+    if (source === null) return { kind: "unavailable", source: null };
+    if (verifyCatalog(value, { version, sourceCommit: source }).length > 0)
+      return { kind: "unavailable", source };
     return {
       kind: "ok",
       catalog: value as unknown as Catalog,
       picturesDir: join(resourcesDir, PACKAGED_PICTURES_DIR),
     };
   } catch {
-    return { kind: "unavailable" };
+    return { kind: "unavailable", source: null };
   }
 }
 
@@ -115,7 +129,7 @@ export class ReleaseNotesService {
 
   constructor(
     private readonly deps: ReleaseNotesDeps,
-    private readonly identity: { version: string; source: string | null },
+    private readonly identity: { version: string; source: ReleaseSourceInput },
   ) {}
 
   /** A first installation's record is waiting, so setup and card changes are worth a look. */
@@ -137,9 +151,24 @@ export class ReleaseNotesService {
     }
   }
 
-  private record(): ReleaseNotesOutcome {
+  private sourceOf(load?: CatalogLoad): string | null {
+    const { source } = this.identity;
+    if (typeof source !== "function") return source;
+    if (load?.kind === "ok") return load.catalog.release.sourceCommit;
+    if (load?.kind === "unavailable" && load.source !== undefined) return load.source;
+    return source();
+  }
+
+  private record(load?: CatalogLoad): ReleaseNotesOutcome {
     this.waiting = false;
-    return recordLaunch(this.deps.settings, this.identity, this.deps.now).outcome;
+    return recordLaunch(
+      this.deps.settings,
+      {
+        version: this.identity.version,
+        source: load ? () => this.sourceOf(load) : this.identity.source,
+      },
+      this.deps.now,
+    ).outcome;
   }
 
   private decide(): ReleaseNotesOutcome {
@@ -210,7 +239,7 @@ export class ReleaseNotesService {
           })
         : null;
     if (!selection || selection.coverage === "unavailable" || listedEntries(selection).length === 0)
-      return known ? this.upgrade(tracking, known, load) : this.record();
+      return known ? this.upgrade(tracking, known, load) : this.record(load);
     this.waiting = false;
     return this.deliver(tracking, known, selection, "history", load);
   }
@@ -277,7 +306,8 @@ export class ReleaseNotesService {
     mode: "upgrade" | "history",
     load: CatalogLoad,
   ): ReleaseNotesOutcome {
-    const { version, source } = this.identity;
+    const { version } = this.identity;
+    const source = this.sourceOf(load);
     const { shown, pictures } = this.heroPictures(selection, load);
     const now = this.deps.now();
     const starAsk = starAskDue({

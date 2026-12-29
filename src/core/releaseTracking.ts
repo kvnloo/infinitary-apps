@@ -51,21 +51,24 @@ export function bundledSource(resourcesDir: string, version: string): string | n
  * written and returned through `previous`, so the step that later builds the
  * upgrade note reads the true boundary.
  */
+export type ReleaseSourceInput = string | null | (() => string | null);
+
 export function recordLaunch(
   store: TrackingStore,
-  running: { version: string; source: string | null },
+  running: { version: string; source: ReleaseSourceInput },
   now: () => number,
 ): { outcome: LaunchOutcome; previous: ReleaseIdentity | null } {
   if (!parseSemver(running.version)) return { outcome: "unreadable", previous: null };
   const record = store.getReleaseTracking();
   const baseline = record.baseline;
-  const identity: ReleaseIdentity = {
-    version: running.version,
-    source: running.source,
-    recordedAt: now(),
-  };
   if (baseline && parseSemver(baseline.version) && baseline.version === running.version)
     return { outcome: "unchanged", previous: baseline };
+  const source = typeof running.source === "function" ? running.source() : running.source;
+  const identity: ReleaseIdentity = {
+    version: running.version,
+    source,
+    recordedAt: now(),
+  };
   const known = baseline && parseSemver(baseline.version) ? baseline : null;
   store.setReleaseTracking({ ...record, baseline: identity, previous: known });
   if (!known) return { outcome: "seeded", previous: null };

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "skip-release-notes-parse-same-version",
+      "kind": "improvement",
+      "area": "updates",
+      "title": "Faster startup by skipping unnecessary release-notes catalog reads",
+      "body": "On a same-version restart, desktop startup now checks the saved version before reading the packaged release-notes catalog instead of parsing the entire catalog on every launch. Upgrades and older profiles that need a What's new note now parse and validate the catalog once instead of twice.",
+      "noPicture": "This improves startup speed behind the scenes with no change to any screen or card.",
+      "noDocsSite": "No docs site page describes internal startup catalog reading order.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

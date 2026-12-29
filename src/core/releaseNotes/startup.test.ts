@@ -593,4 +593,119 @@ describe("the bundled catalog", () => {
       "unavailable",
     );
   });
+
+  // Issue #3403: same-version restarts must not read or parse release-notes.json,
+  // and upgrades / legacy profiles must parse and validate it at most once while
+  // recording the exact matching source commit (and null when mismatched/unavailable).
+  it("skips catalog reads on same-version restarts and parses once on upgrades and legacy history", () => {
+    const runWithLazy = (
+      version: string,
+      dir: string,
+      prepare: (f: ReturnType<typeof setup>) => void,
+    ) => {
+      const f = setup();
+      prepare(f);
+      let catalogReads = 0;
+      let sourceReads = 0;
+      const service = new ReleaseNotesService(
+        {
+          settings: f.settings,
+          isOpen: (cardId) => f.cards().has(cardId),
+          catalog: () => {
+            catalogReads += 1;
+            return loadCatalog(dir, version);
+          },
+          createNote: (note, record) => {
+            f.cards().addRecordedFirstmateNote(note, record, { onTop: true });
+          },
+          keepPicture: () => undefined,
+          githubSignedIn: () => false,
+          now: f.now,
+        },
+        {
+          version,
+          source: () => {
+            sourceReads += 1;
+            return null;
+          },
+        },
+      );
+      const outcome = service.reconcile();
+      return { f, outcome, catalogReads, sourceReads };
+    };
+
+    const validCatalog = catalogFor("0.1.27");
+    const validDir = write(validCatalog);
+
+    // Same-version restart: 0 catalog reads and 0 fallback source reads.
+    const restart = runWithLazy("0.1.27", validDir, (f) => f.seed("0.1.27"));
+    expect(restart.outcome).toBe("unchanged");
+    expect(restart.catalogReads).toBe(0);
+    expect(restart.sourceReads).toBe(0);
+
+    // First installation waiting on welcome: 0 reads.
+    const waiting = runWithLazy("0.1.27", validDir, (f) => {
+      f.settings.setReleaseTracking({
+        ...f.settings.getReleaseTracking(),
+        profile: "fresh",
+        baseline: null,
+        previous: null,
+        deliveries: {},
+      });
+      f.settings.setFirstRun({
+        ...f.settings.getFirstRun(),
+        welcomeState: "consumed",
+        greetingState: "stage",
+        firstTurnAt: null,
+      });
+    });
+    expect(waiting.outcome).toBe("waiting");
+    expect(waiting.catalogReads).toBe(0);
+    expect(waiting.sourceReads).toBe(0);
+
+    // Upgrade: 1 catalog read, 0 separate bundledSource reads, records catalog sourceCommit.
+    const upgrade = runWithLazy("0.1.27", validDir, (f) => f.seed("0.1.25"));
+    expect(upgrade.outcome).toBe("delivered");
+    expect(upgrade.catalogReads).toBe(1);
+    expect(upgrade.sourceReads).toBe(0);
+    expect(upgrade.f.tracking().baseline?.source).toBe(validCatalog.release.sourceCommit);
+
+    // Legacy unrecorded profile: 1 catalog read, 0 separate bundledSource reads.
+    const legacy = runWithLazy("0.1.27", validDir, (f) => {
+      f.settings.setReleaseTracking({
+        ...f.settings.getReleaseTracking(),
+        profile: "legacy",
+        baseline: null,
+        previous: null,
+        deliveries: {},
+      });
+    });
+    expect(legacy.outcome).toBe("delivered");
+    expect(legacy.catalogReads).toBe(1);
+    expect(legacy.sourceReads).toBe(0);
+    expect(legacy.f.tracking().baseline?.source).toBe(validCatalog.release.sourceCommit);
+
+    // Mismatched catalog on upgrade: 1 catalog read, 0 separate reads, never records another release's commit.
+    const mismatched = runWithLazy("0.1.28", validDir, (f) => f.seed("0.1.25"));
+    expect(mismatched.outcome).toBe("delivered");
+    expect(mismatched.catalogReads).toBe(1);
+    expect(mismatched.sourceReads).toBe(0);
+    expect(mismatched.f.tracking().baseline?.source).toBeNull();
+    expect(mismatched.f.tracking().deliveries["0.1.28"]?.coverage).toBe("unavailable");
+
+    // Legacy unrecorded profile with unreadable catalog falls back to record(load) without a second read.
+    const broken = runWithLazy("0.1.27", write("{ not json"), (f) => {
+      f.settings.setReleaseTracking({
+        ...f.settings.getReleaseTracking(),
+        profile: "legacy",
+        baseline: null,
+        previous: null,
+        deliveries: {},
+      });
+    });
+    expect(broken.outcome).toBe("seeded");
+    expect(broken.catalogReads).toBe(1);
+    expect(broken.sourceReads).toBe(0);
+    expect(broken.f.tracking().baseline?.source).toBeNull();
+  });
 });
