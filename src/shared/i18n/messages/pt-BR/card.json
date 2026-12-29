@@ -438,6 +438,7 @@
     "many": "{count} arquivos",
     "other": "{count} arquivos"
   },
+  "cardFilesLabel": "Arquivos",
   "cardFilesMore": {
     "plural": "count",
     "one": "Mais {count} arquivo",
@@ -447,6 +448,12 @@
   "cardFilesOpenFolder": "Abrir pasta",
   "cardFilesPartlySaved": "{saved} de {total} salvos em {folder}. {name} não foi salvo: {why}",
   "cardFilesSaveAll": "Salvar tudo",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "Salvar {count} arquivo",
+    "many": "Salvar {count} arquivos",
+    "other": "Salvar {count} arquivos"
+  },
   "cardFilesSavedAll": "salvo em Downloads na pasta {folder}",
   "cardFilesShowAll": "Mostrar tudo",
   "cardFilesShowFewer": "Mostrar menos",

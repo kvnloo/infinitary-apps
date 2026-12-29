@@ -458,6 +458,7 @@
     "many": "{count} souboru",
     "other": "{count} souborů"
   },
+  "cardFilesLabel": "Soubory",
   "cardFilesMore": {
     "plural": "count",
     "one": "{count} další soubor",
@@ -468,6 +469,13 @@
   "cardFilesOpenFolder": "Otevřít složku",
   "cardFilesPartlySaved": "Do složky {folder} uloženo {saved} z {total}. Soubor {name} se neuložil: {why}",
   "cardFilesSaveAll": "Uložit vše",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "Uložit {count} soubor",
+    "few": "Uložit {count} soubory",
+    "many": "Uložit {count} souboru",
+    "other": "Uložit {count} souborů"
+  },
   "cardFilesSavedAll": "uloženo ve složce Stažené soubory, v podsložce {folder}",
   "cardFilesShowAll": "Zobrazit vše",
   "cardFilesShowFewer": "Zobrazit méně",

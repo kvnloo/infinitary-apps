@@ -8,6 +8,7 @@ import {
   cardFileInFolderWords,
   cardFilesAllWords,
   cardFilesMoreWords,
+  cardFilesSaveCountWords,
   cardFilesSavedAllWords,
 } from "../../src/renderer/src/cards/cardFileWords";
 import { fakeBridge } from "./bridge";
@@ -179,14 +180,19 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
   for (const file of FILES.slice(0, 5)) expect(line.textContent).toContain(file.name);
   expect(FILES.slice(5).some((file) => line.textContent?.includes(file.name))).toBe(false);
 
+  // Issue #3361: when all files fold to the one named row, the Save button names the file count plainly.
+  expect(button(cardFilesSaveCountWords(5))).toBeTruthy();
+
   // Section: Show all opens every row and Show fewer folds back to the one row; the fold never unfolds itself.
   const named = button(CARD_FILE_WORDS.showAll) as HTMLButtonElement;
   named.click();
   await expect.poll(() => rows().length).toBe(5);
+  expect(button(CARD_FILE_WORDS.saveAll)).toBeTruthy();
   (button(CARD_FILE_WORDS.showFewer) as HTMLButtonElement).click();
   await expect
     .poll(() => shown("[data-card-files]")?.getAttribute("data-card-files"))
     .toBe("named");
+  expect(button(cardFilesSaveCountWords(5))).toBeTruthy();
   for (let frame = 0; frame < 6; frame++) await new Promise((done) => requestAnimationFrame(done));
   expect(shown("[data-card-files]")?.getAttribute("data-card-files")).toBe("named");
   expect(rows()).toHaveLength(0);

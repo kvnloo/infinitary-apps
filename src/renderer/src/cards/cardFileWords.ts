@@ -11,6 +11,9 @@ export const CARD_FILE_WORDS = {
   get label() {
     return m.cardFileLabel();
   },
+  get filesLabel() {
+    return m.cardFilesLabel();
+  },
   get save() {
     return m.cardFileSave();
   },
@@ -58,6 +61,11 @@ export function cardFilesMoreWords(count: number): string {
 /** The counting row of an opened list: how many files the card has. */
 export function cardFilesAllWords(count: number): string {
   return m.cardFilesAll({ count });
+}
+
+/** The download button on a single folded row when no individual file rows sit above it (#3361). */
+export function cardFilesSaveCountWords(count: number): string {
+  return m.cardFilesSaveCount({ count });
 }
 
 /** The counting row's line once Save all saved every file, into the folder it made in Downloads. */

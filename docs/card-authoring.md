@@ -431,7 +431,18 @@ The file draws in a frame of its own whose bytes come through `inf:cards:file`, 
 
 A card with one to four files draws a row for each; one with five or more folds (INF-4427): the first three in the crewmate's order, then one counting row reading how many more files there are and their total size, with Show all and Save all, so the folded strip is never taller than four rows.
 Show all opens every row in a list that scrolls after six rows, and the counting row stays below it, counting every file, with Show fewer and Save all; the toggle keeps the focus.
-In a card whose body would scroll with those rows whole, two or more files fold further, to the counting row alone (#627): it reads every file's count and total size, then the files' names in mono as one list in the app's language, cut with an ellipsis and whole on hover, with Show all and Save all; Show all opens every row as above and Show fewer folds back to the one row, and one file keeps its own row.
+In a card whose body would scroll with those rows whole,
+two or more files fold further,
+to the counting row alone (#627):
+it carries the plural Files label,
+every file's count and total size,
+then the files' names in mono as one list in the app's language,
+cut with an ellipsis and whole on hover,
+with Show all and a button naming the file count (for example,
+Save 3 files,
+#3361);
+Show all opens every row as above and Show fewer folds back to the one row,
+and one file keeps its own row.
 The card decides from what the middle's title, asked line and body content need against the room the middle would have with the rows whole and the card grown to its cap (`useBodyWouldScroll`, `CardFiles.tsx`); folded, that room leaves out what the whole rows took, so folding never gives back the room that would unfold it, and the layout cannot loop.
 It decides again when the window, the body or its revision changes, and a list the captain opened stays open until they fold it.
 The fold is display only: a crewmate may still hand any number of files, and a revision's new list folds again from its own count.

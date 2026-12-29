@@ -438,6 +438,7 @@
     "many": "{count} fichiers",
     "other": "{count} fichiers"
   },
+  "cardFilesLabel": "Fichiers",
   "cardFilesMore": {
     "plural": "count",
     "one": "{count} autre fichier",
@@ -447,6 +448,12 @@
   "cardFilesOpenFolder": "Ouvrir le dossier",
   "cardFilesPartlySaved": "{saved} sur {total} enregistrés dans {folder}. {name} n’a pas été enregistré : {why}",
   "cardFilesSaveAll": "Tout enregistrer",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "Enregistrer {count} fichier",
+    "many": "Enregistrer {count} fichiers",
+    "other": "Enregistrer {count} fichiers"
+  },
   "cardFilesSavedAll": "enregistré dans Téléchargements, dans le dossier {folder}",
   "cardFilesShowAll": "Tout afficher",
   "cardFilesShowFewer": "Afficher moins",

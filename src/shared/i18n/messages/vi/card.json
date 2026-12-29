@@ -398,6 +398,7 @@
     "plural": "count",
     "other": "{count} tệp"
   },
+  "cardFilesLabel": "Tệp",
   "cardFilesMore": {
     "plural": "count",
     "other": "Thêm {count} tệp nữa"
@@ -405,6 +406,10 @@
   "cardFilesOpenFolder": "Mở thư mục",
   "cardFilesPartlySaved": "Đã lưu {saved} trên {total} vào {folder}. Không lưu được {name}: {why}",
   "cardFilesSaveAll": "Lưu tất cả",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "other": "Lưu {count} tệp"
+  },
   "cardFilesSavedAll": "đã lưu trong thư mục Downloads tại thư mục {folder}",
   "cardFilesShowAll": "Hiện tất cả",
   "cardFilesShowFewer": "Thu gọn",

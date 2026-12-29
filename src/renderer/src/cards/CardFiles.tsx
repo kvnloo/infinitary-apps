@@ -15,6 +15,7 @@ import {
   cardFilesAllWords,
   cardFilesMoreWords,
   cardFilesPartlySavedWords,
+  cardFilesSaveCountWords,
   cardFilesSavedAllWords,
 } from "./cardFileWords";
 import { FileViewer } from "./FileViewer";
@@ -108,40 +109,42 @@ function CardFileList({
       data-card-files={folds ? (open ? "open" : short ? "named" : "folded") : "whole"}
       style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", minWidth: 0 }}
     >
-      <div
-        ref={list}
-        data-card-files-list=""
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "var(--space-2)",
-          minWidth: 0,
-          ...(open
-            ? {
-                overflowY: "auto",
-                // Room inside the scroller for a Save's focus ring, which it would cut.
-                padding: "var(--space-1)",
-                margin: "calc(-1 * var(--space-1))",
-              }
-            : {}),
-        }}
-      >
-        {shown.map((file) => {
-          const entry = saved?.files.find(({ id }) => id === file.id);
-          return (
-            <CardFileStrip
-              key={file.id}
-              file={file}
-              saved={entry}
-              saving={pending?.id === file.id && pending.saving}
-              busy={busy}
-              notice={notices[file.id]}
-              onPress={() => void act(file.id, !!entry, entry?.savedAs ?? file.name)}
-              onView={(opener) => viewing.view(file, opener)}
-            />
-          );
-        })}
-      </div>
+      {shown.length > 0 && (
+        <div
+          ref={list}
+          data-card-files-list=""
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-2)",
+            minWidth: 0,
+            ...(open
+              ? {
+                  overflowY: "auto",
+                  // Room inside the scroller for a Save's focus ring, which it would cut.
+                  padding: "var(--space-1)",
+                  margin: "calc(-1 * var(--space-1))",
+                }
+              : {}),
+          }}
+        >
+          {shown.map((file) => {
+            const entry = saved?.files.find(({ id }) => id === file.id);
+            return (
+              <CardFileStrip
+                key={file.id}
+                file={file}
+                saved={entry}
+                saving={pending?.id === file.id && pending.saving}
+                busy={busy}
+                notice={notices[file.id]}
+                onPress={() => void act(file.id, !!entry, entry?.savedAs ?? file.name)}
+                onView={(opener) => viewing.view(file, opener)}
+              />
+            );
+          })}
+        </div>
+      )}
       {viewing.viewer}
       {folds && (
         <CardFilesCount
@@ -334,7 +337,9 @@ export function CardFilesCount({
         fontSize: "var(--text-xs)",
       }}
     >
-      <MicroLabel style={{ flexShrink: 0 }}>{CARD_FILE_WORDS.label}</MicroLabel>
+      <MicroLabel style={{ flexShrink: 0 }}>
+        {files.length > 1 ? CARD_FILE_WORDS.filesLabel : CARD_FILE_WORDS.label}
+      </MicroLabel>
       <span
         data-card-files-count-line=""
         title={line ?? names}
@@ -387,7 +392,9 @@ export function CardFilesCount({
           ? CARD_FILE_WORDS.saving
           : saved
             ? CARD_FILE_WORDS.openFolder
-            : CARD_FILE_WORDS.saveAll}
+            : named
+              ? cardFilesSaveCountWords(files.length)
+              : CARD_FILE_WORDS.saveAll}
       </Button>
     </div>
   );

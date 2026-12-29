@@ -458,6 +458,7 @@
     "many": "{count} файлов",
     "other": "{count} файла"
   },
+  "cardFilesLabel": "Файлы",
   "cardFilesMore": {
     "plural": "count",
     "one": "Ещё {count} файл",
@@ -468,6 +469,13 @@
   "cardFilesOpenFolder": "Открыть папку",
   "cardFilesPartlySaved": "Сохранено {saved} из {total} в папку {folder}. Файл {name} не сохранён: {why}",
   "cardFilesSaveAll": "Сохранить все",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "Сохранить {count} файл",
+    "few": "Сохранить {count} файла",
+    "many": "Сохранить {count} файлов",
+    "other": "Сохранить {count} файла"
+  },
   "cardFilesSavedAll": "сохранены в «Загрузках», в папке {folder}",
   "cardFilesShowAll": "Показать все",
   "cardFilesShowFewer": "Показать меньше",

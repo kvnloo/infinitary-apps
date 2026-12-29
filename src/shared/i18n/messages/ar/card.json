@@ -498,6 +498,7 @@
     "many": "{count} ملفًا",
     "other": "{count} ملف"
   },
+  "cardFilesLabel": "ملفات",
   "cardFilesMore": {
     "plural": "count",
     "zero": "{count} ملف آخر",
@@ -510,6 +511,15 @@
   "cardFilesOpenFolder": "فتح المجلد",
   "cardFilesPartlySaved": "حُفظ {saved} من {total} في {folder}. لم يُحفظ {name}: {why}",
   "cardFilesSaveAll": "حفظ الكل",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "zero": "حفظ {count} ملف",
+    "one": "حفظ ملف واحد",
+    "two": "حفظ ملفين",
+    "few": "حفظ {count} ملفات",
+    "many": "حفظ {count} ملفًا",
+    "other": "حفظ {count} ملف"
+  },
   "cardFilesSavedAll": "حُفظ في التنزيلات في المجلد {folder}",
   "cardFilesShowAll": "عرض الكل",
   "cardFilesShowFewer": "عرض أقل",

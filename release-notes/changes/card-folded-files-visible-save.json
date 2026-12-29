@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "card-folded-files-visible-save",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Folded card file rows now show a clearer Save button with the file count",
+      "body": "When a long card folds its attached files into a single row to keep room for the card's text, the row now uses the plural Files label and labels its download button with the file count (for example, \"Save 3 files\") so downloading attached files is immediately recognizable.",
+      "noPicture": "This updates the button and row label on an existing folded card file strip without introducing a new view.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

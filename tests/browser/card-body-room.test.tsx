@@ -2,7 +2,11 @@ import { DECLINE_ACTION_ID } from "@shared/cardLeave";
 import type { Card } from "@shared/cards";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { CARD_FILE_WORDS, cardFilesAllWords } from "../../src/renderer/src/cards/cardFileWords";
+import {
+  CARD_FILE_WORDS,
+  cardFilesAllWords,
+  cardFilesSaveCountWords,
+} from "../../src/renderer/src/cards/cardFileWords";
 import { FIELD_KEEPS } from "../../src/renderer/src/cards/footerLift";
 import { fakeBridge } from "./bridge";
 import { ACTIONS, BODY, box, FILES, frames, part, shown, TASK_TITLE, TITLE } from "./cardBodyRoom";
@@ -111,7 +115,7 @@ test("the issue's card gives its words the room: folded files, one-row asked lin
   expect(count.textContent).toContain(cardFilesAllWords(FILES.length));
   for (const file of FILES) expect(count.textContent).toContain(file.name);
   const buttons = [...files.querySelectorAll("button")].map((b) => b.textContent?.trim());
-  expect(buttons).toEqual([CARD_FILE_WORDS.showAll, CARD_FILE_WORDS.saveAll]);
+  expect(buttons).toEqual([CARD_FILE_WORDS.showAll, cardFilesSaveCountWords(FILES.length)]);
 
   // Section: beside the choices the count and Decline would need a second row, so they stand beside the field.
   const lifted = footer();

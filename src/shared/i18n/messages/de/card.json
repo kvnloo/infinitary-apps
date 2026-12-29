@@ -418,6 +418,7 @@
     "one": "{count} Datei",
     "other": "{count} Dateien"
   },
+  "cardFilesLabel": "Dateien",
   "cardFilesMore": {
     "plural": "count",
     "one": "{count} weitere Datei",
@@ -426,6 +427,11 @@
   "cardFilesOpenFolder": "Ordner öffnen",
   "cardFilesPartlySaved": "{saved} von {total} in {folder} gesichert. {name} wurde nicht gesichert: {why}",
   "cardFilesSaveAll": "Alle sichern",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "{count} Datei sichern",
+    "other": "{count} Dateien sichern"
+  },
   "cardFilesSavedAll": "in „Downloads“ im Ordner {folder} gesichert",
   "cardFilesShowAll": "Alle anzeigen",
   "cardFilesShowFewer": "Weniger anzeigen",

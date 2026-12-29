@@ -458,6 +458,7 @@
     "many": "{count} plików",
     "other": "{count} pliku"
   },
+  "cardFilesLabel": "Pliki",
   "cardFilesMore": {
     "plural": "count",
     "one": "Jeszcze {count} plik",
@@ -468,6 +469,13 @@
   "cardFilesOpenFolder": "Otwórz folder",
   "cardFilesPartlySaved": "Zapisano {saved} z {total} w folderze {folder}. Nie zapisano pliku {name}: {why}",
   "cardFilesSaveAll": "Zapisz wszystkie",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "Zapisz {count} plik",
+    "few": "Zapisz {count} pliki",
+    "many": "Zapisz {count} plików",
+    "other": "Zapisz {count} pliku"
+  },
   "cardFilesSavedAll": "zapisane w folderze Pobrane, w folderze {folder}",
   "cardFilesShowAll": "Pokaż wszystkie",
   "cardFilesShowFewer": "Pokaż mniej",

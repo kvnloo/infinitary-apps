@@ -418,6 +418,7 @@
     "one": "{count} file",
     "other": "{count} files"
   },
+  "cardFilesLabel": "Files",
   "cardFilesMore": {
     "plural": "count",
     "one": "{count} more file",
@@ -426,6 +427,11 @@
   "cardFilesOpenFolder": "Open folder",
   "cardFilesPartlySaved": "Saved {saved} of {total} into {folder}. {name} was not saved: {why}",
   "cardFilesSaveAll": "Save all",
+  "cardFilesSaveCount": {
+    "plural": "count",
+    "one": "Save {count} file",
+    "other": "Save {count} files"
+  },
   "cardFilesSavedAll": "saved in Downloads in the folder {folder}",
   "cardFilesShowAll": "Show all",
   "cardFilesShowFewer": "Show fewer",
