@@ -537,3 +537,104 @@ it("INF-1746 R43: a fold after the turn's last reply, with words still unread, t
   expect(next[0]?.raw).not.toContain("CAPTAIN-1");
   expect(next.some((request) => request.raw.includes("CAPTAIN-1"))).toBe(true);
 });
+
+// Issue #3461: when a model has a 100,000-token price step whose real post-summary
+// provider usage sits above the trigger (e.g. ~108,000 tokens despite a smaller char/4
+// prefix estimate), Automatic skips that unreachable step after the first summary so
+// neither subsequent prompts nor mid-turn tool loops summarize again and again.
+it("skips an unreachable price step after the first summary instead of looping (#3461)", async () => {
+  api = await startStubApi(() => true);
+  const readings: { tokens: number; summary: boolean }[] = [];
+  let summarized = false;
+  let toolTriggered = false;
+  api.answer((request, res) => {
+    const summary = !request.body.tools?.length;
+    if (summary) summarized = true;
+    const messageTokens = Math.ceil(JSON.stringify(request.body.messages ?? []).length / 4);
+    // Before the first summary, grow past the 83,616 trigger once enough history exists to cut;
+    // after the first summary, simulate real prefix+tool+summary tokenization around ~108,000.
+    const tokens = summary
+      ? Math.ceil(JSON.stringify(request.body).length / 4)
+      : (summarized ? 96_000 : 58_000) + messageTokens;
+    readings.push({ tokens, summary });
+    beginAnthropicStream(res, tokens, request.n);
+    if (summary) {
+      writeAnthropicText(res, 0, "The captain asked about progress. Continue cleanly.");
+      finishAnthropicStream(res, "end_turn", 16);
+      return;
+    }
+    const lastUser = JSON.stringify(request.body.messages?.at(-1) ?? "");
+    if (!toolTriggered && lastUser.includes("trigger-tool")) {
+      toolTriggered = true;
+      writeAnthropicToolUse(res, 0, { id: "call_after_summary", name: "ping", args: {} });
+      finishAnthropicStream(res, "tool_use", 24);
+      return;
+    }
+    writeAnthropicText(res, 0, "Aye.");
+    finishAnthropicStream(res, "end_turn", 16);
+  });
+  const modelsPath = piContractModels(api);
+  const models = JSON.parse(readFileSync(modelsPath, "utf8"));
+  Object.assign(models.providers[PI_CONTRACT_MODEL.provider].models[0], {
+    contextWindow: 500_000,
+    cost: {
+      input: 1,
+      output: 5,
+      cacheRead: 0.1,
+      cacheWrite: 1.25,
+      tiers: [{ inputTokensAbove: 100_000, input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
+    },
+  });
+  writeFileSync(modelsPath, JSON.stringify(models));
+  const runtime = await createModelRuntime({
+    authPath: join(modelsPath, "..", "auth.json"),
+    modelsPath,
+    catalogBaseUrl: api.url,
+  });
+  const root = scratchDir("infinitary-pi-unreachable-step-");
+  const cwd = join(root, "home");
+  mkdirSync(cwd);
+  const pingTool = boundTool({
+    name: "ping",
+    label: "Ping",
+    description: "Short test tool.",
+    parameters: Type.Object({}),
+    run: () => ({ text: "pong" }),
+  });
+  session = await createPiSessionFactory({ agentDir: join(root, "pi") }).open(
+    seatSpec({
+      cwd,
+      sessionsDir: join(root, "sessions"),
+      binding: { backend: "pi", runtime },
+      model: PI_CONTRACT_MODEL,
+      tools: [pingTool],
+      requestTimeoutMs: 0,
+      turnTimeoutMs: 0,
+    }),
+  );
+  const events: SessionEvent[] = [];
+  session.subscribe((event) => events.push(event));
+
+  // Build enough history past keepRecentTokens (20,000) so crossing 83,616 runs one summary.
+  const line = "Checking workspace state and verifying recent build artifacts cleanly.\n";
+  const filler = line.repeat(Math.ceil(48_000 / line.length));
+  for (let turn = 0; turn < 3; turn += 1) {
+    await session.prompt(`History turn ${turn}\n${filler}`);
+  }
+  expect(readings.filter((r) => r.summary)).toHaveLength(1);
+
+  // Immediately after the summary, run a multi-tool turn (tests mid-turn _compactBeforeNextAssistantResponse
+  // and end-of-turn _checkCompaction) followed by 5 more prompts all measuring >100,000 tokens.
+  await session.prompt("trigger-tool right after summary");
+  for (let turn = 0; turn < 5; turn += 1) {
+    await session.prompt(`Follow-up turn ${turn} above 100k.`);
+  }
+
+  const summaries = events.filter(
+    (event) => event.type === "tool_end" && event.callId === "firstmate:compaction",
+  );
+  expect(summaries).toHaveLength(1);
+  expect(events.filter((event) => event.type === "turn_failed")).toEqual([]);
+  expect(readings.filter((r) => r.summary)).toHaveLength(1);
+  expect(readings.filter((r) => !r.summary && r.tokens > 100_000).length).toBeGreaterThanOrEqual(7);
+});

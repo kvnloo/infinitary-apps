@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "skip-unreachable-summary-price-step",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Automatic summary point no longer loops on models whose summary stays past a price step",
+      "body": "When Settings → Intelligence uses Automatic, Infinitary now checks the provider-measured context size on the first reply after a summary. If real token counts leave the conversation above or within one reserve of a model's price-step trigger, Automatic skips that price step for the model's next usable limit instead of summarizing every few calls.",
+      "noPicture": "No screen changes: Automatic summary point adapts its trigger after measuring a summary's real size.",
+      "noDocsSite": "Automatic summary point already states that it uses a model's first usable price step when it fits; this fixes cases where real tokenization stays above the step after summarizing.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

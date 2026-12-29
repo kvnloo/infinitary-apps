@@ -36,7 +36,11 @@ import {
   type WritingModel,
 } from "../session/session";
 import type { ShellCalls } from "../session/shellCalls";
-import { budgetCustomCompaction } from "./compactionBudget";
+import {
+  awaitingPostSummaryReading,
+  budgetCustomCompaction,
+  validModelReplyTokens,
+} from "./compactionBudget";
 import { PI_CONTROL_PROFILE } from "./controlProfile";
 import type { PersistentState } from "./crewPersistent";
 import { withoutCompactedThinking } from "./customCompactedThinking";
@@ -99,6 +103,8 @@ export class PiRollingSession implements ModelSession {
   private failure: string | undefined;
   /** The first request of the summary Pi is writing now, while it writes one. */
   private summaryFrom: number | undefined;
+  /** Rebudget compaction on the first answered reply after a summary (#3461). */
+  private rebudgetAfterSummary = false;
   /** The summary before the last prompt failed at the limit (`SummaryGuard.early`). */
   private endsNext = false;
   /** The summary before the prompt (`SummaryGuard.early`) is being written; the prompt is not sent yet. */
@@ -380,13 +386,17 @@ export class PiRollingSession implements ModelSession {
     }
   }
 
-  private async send(text: string, parts: PromptParts): Promise<void> {
-    const { reserve, roomless } = budgetCustomCompaction(
+  private rebudgetCompaction(): { reserve: number; roomless: boolean } {
+    return budgetCustomCompaction(
       this.session,
       compactionNow(this.options.compaction),
       this.options.summaryBudget,
       this.options.local ? LOCAL_CONTEXT_RESERVE : DEFAULT_COMPACTION_SETTINGS.reserveTokens,
     );
+  }
+
+  private async send(text: string, parts: PromptParts): Promise<void> {
+    const { reserve, roomless } = this.rebudgetCompaction();
     if (this.options.local) {
       const fits = async () =>
         localInputFits(await this.nextInput(text, parts), this.session.model?.contextWindow ?? 0);
@@ -426,6 +436,7 @@ export class PiRollingSession implements ModelSession {
       this.failUnsent(fits);
       return;
     }
+    this.rebudgetAfterSummary = awaitingPostSummaryReading(this.session);
     await this.session.prompt(text, parts ? { source: "rpc", images: parts } : { source: "rpc" });
   }
 
@@ -850,7 +861,12 @@ export class PiRollingSession implements ModelSession {
     if (type === "tool_execution_start") this.inToolBatch = true;
     if (type === "compaction_start")
       this.summaryFrom = (sentRequests.get(this.session)?.at(-1)?.seq ?? -1) + 1;
-    if (type === "compaction_end") this.summaryEnded(event);
+    if (type === "compaction_end") {
+      this.summaryEnded(event);
+      const ended = event as { aborted?: unknown; errorMessage?: unknown; result?: unknown };
+      if (!ended.aborted && !ended.errorMessage && ended.result !== undefined)
+        this.rebudgetAfterSummary = true;
+    }
     if (type === "message_end") {
       const message = (event as { message?: { role?: unknown; toolCallId?: unknown } }).message;
       if (message?.role === "toolResult" && typeof message.toolCallId === "string") {
@@ -858,9 +874,18 @@ export class PiRollingSession implements ModelSession {
       }
     }
     if (type === "turn_end") {
-      const { usage } = (event as { message?: Partial<AssistantMessage> }).message ?? {};
+      const message = (event as { message?: Partial<AssistantMessage> }).message;
+      const { usage } = message ?? {};
       const held = usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0;
       if (held > 0) this.options.onRequestTokens?.(held);
+      if (
+        this.rebudgetAfterSummary &&
+        this.session.model &&
+        validModelReplyTokens(message, this.session.model) !== undefined
+      ) {
+        this.rebudgetAfterSummary = false;
+        this.rebudgetCompaction();
+      }
     }
     if (type === "turn_end" && this.inToolBatch) {
       this.inToolBatch = false;

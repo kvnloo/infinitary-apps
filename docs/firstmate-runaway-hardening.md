@@ -220,7 +220,15 @@ Pi recomputes its reserve at every prompt boundary: the larger of its existing m
 A smaller model keeps its earlier trigger, including the custom connection and local model budgets.
 Pi's own compactor observes usage after a response and compacts when that count exceeds its trigger; this is not a hard per-request input cap.
 Claude uses the app's flag settings and its own smaller-model clamp (`docs/claude-client.md`, "App-owned automatic compaction").
-Below a price step, Pi's trigger sits at that step less Pi's own reserve, which leaves room for the incoming prompt and the error in Pi's estimate; Pi counts a turn's tool results before its next request.
+Below a price step,
+Pi's trigger sits at that step less Pi's own reserve,
+which leaves room for the incoming prompt and the error in Pi's estimate;
+Pi counts a turn's tool results before its next request.
+After a summary,
+the first answered reply's provider-measured context size also floors what a summary keeps (`measuredPostSummaryTokens` in `src/core/pi/compactionBudget.ts`),
+rebudgeted on that reply's `turn_end` before Pi checks compaction again:
+if real tokenization leaves less than a reserve below a price step's trigger,
+Automatic skips that step for the model's next usable step or ceiling instead of summarizing in a loop.
 Automatic takes the lowest step whose trigger sits a reserve above what a summary keeps (the instructions,
 tool schemas and Pi's kept turns);
 with none,
