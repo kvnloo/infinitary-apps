@@ -86,6 +86,7 @@ import {
 } from "../homeMove/reach";
 import { setAsideOnWork } from "../homeMove/setAside";
 import { hostEnv } from "../hostEnv";
+import { ensureConnectAttemptTimeout } from "../networkConnectTimeout";
 import { containerAppsHere } from "../placed/containerApps";
 import { startCrewWatch } from "../placed/crewWatch";
 import { diskPausesAt } from "../placed/diskPauses";
@@ -196,6 +197,7 @@ const HANDED_OVER_WORDS = "This computer's work went to the first mate that runs
  */
 
 export function startHelper(options: StartHelperOptions): StartHelperOutcome {
+  ensureConnectAttemptTimeout();
   const { dataDir, say } = options;
   const joinedHome = new JoinedHome(dataDir, () => {});
   if (!joinedHome.read()) {

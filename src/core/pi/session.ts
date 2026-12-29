@@ -22,6 +22,7 @@ import {
 import type { CrewSpeed } from "@shared/crewSpeed";
 import { isCustomApiProvider } from "@shared/customApi";
 import type { BashOutcome } from "../jobs/jobManager";
+import { ensureConnectAttemptTimeout } from "../networkConnectTimeout";
 import { requestTimeoutErrorMessage } from "../session/bounds";
 import { digestsFrom, personalPluginSource, personalResources } from "../session/personalResources";
 import { projectSkillNames } from "../session/projectResources";
@@ -522,6 +523,7 @@ async function openCoding(
  * change them together.
  */
 export function createPiSessionFactory(deps: PiSessionDeps): SessionFactory {
+  ensureConnectAttemptTimeout();
   const factory: SessionFactory = {
     backend: "pi",
     controlProfile: PI_CONTROL_PROFILE,

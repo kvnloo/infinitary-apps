@@ -5,6 +5,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { BEDROCK_PROVIDER_ID, PROVIDER_CATALOG } from "@shared/providers";
 import type { BedrockClaudeSetup } from "../claude/claudeAccess";
+import { ensureConnectAttemptTimeout } from "../networkConnectTimeout";
 import { bedrockAccountProvider } from "./bedrock";
 import type { BedrockResolver } from "./bedrockConnection";
 import { googleAiPlanGuards } from "./googleAiPlanGuard";
@@ -133,6 +134,7 @@ export function standInCatalog(url: string | undefined): () => void {
 }
 
 export async function createModelRuntime(options: ModelRuntimeOptions): Promise<ModelRuntime> {
+  ensureConnectAttemptTimeout();
   const catalogBaseUrl = options.catalogBaseUrl ?? catalogStandIn;
   const base = {
     authPath: options.authPath,

@@ -186,9 +186,9 @@ index 704476da084be53d6aa194a5f774fa3ad47f5e9a..63d77337468453534f480c1c39837578
      requests: number;
      connectionsCreated: number;
 diff --git a/dist/api/openai-codex-responses.js b/dist/api/openai-codex-responses.js
-index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..6584f48f943ed141f7b41f913f99663a33aaac7d 100644
+index 0f4e1a0..58b3d09 100644
 --- a/dist/api/openai-codex-responses.js
-+++ b/dist/api/openai-codex-responses.js	
++++ b/dist/api/openai-codex-responses.js
 @@ -12,7 +12,7 @@ import { getDeclaredTools, normalizeContext, resolveTranscript } from "../utils/
  import { uuidv7 } from "../utils/uuid.js";
  import { createGrammarToolInputProperties } from "./constrained-sampling.js";
@@ -206,7 +206,15 @@ index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..6584f48f943ed141f7b41f913f99663a
              const httpTimeoutMs = normalizeTimeoutMs(options?.timeoutMs);
              const websocketConnectTimeoutMs = normalizeTimeoutMs(options?.websocketConnectTimeoutMs);
              const transport = options?.transport || "auto";
-@@ -244,7 +243,7 @@ export const stream = (model, context, options) => {
+@@ -216,6 +215,7 @@ export const stream = (model, context, options) => {
+                             throw new Error("Request was aborted");
+                         }
+                         assertSuccessfulOutput(output);
++                        recordWebSocketSuccess(cacheSessionId);
+                         stream.push({
+                             type: "done",
+                             reason: output.stopReason,
+@@ -244,7 +244,7 @@ export const stream = (model, context, options) => {
                              ...(websocketStarted ? {} : { fallbackTransport: "sse" }),
                              eventsEmitted: websocketStarted,
                              phase: websocketStarted ? "after_message_stream_start" : "before_message_stream_start",
@@ -215,7 +223,7 @@ index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..6584f48f943ed141f7b41f913f99663a
                          }));
                          recordWebSocketFailure(cacheSessionId, error);
                          if (websocketStarted) {
-@@ -258,11 +257,16 @@ export const stream = (model, context, options) => {
+@@ -258,11 +258,16 @@ export const stream = (model, context, options) => {
              // Compress the request body once for the SSE path. The Codex backend
              // decodes Content-Encoding: zstd; the WebSocket transport above sends the
              // uncompressed JSON frame, matching the official Codex client.
@@ -236,7 +244,92 @@ index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..6584f48f943ed141f7b41f913f99663a
              // Fetch with retry logic for rate limits and transient errors
              let response;
              let lastError;
-@@ -1127,8 +1131,60 @@ function requestBodyWithoutInput(body) {
+@@ -651,9 +656,14 @@ const SESSION_WEBSOCKET_CACHE_TTL_MS = 5 * 60 * 1000;
+ // The server closes a socket after 60 minutes, even mid-response, and the in-flight response is lost.
+ // New requests open a fresh socket after 45 minutes, leaving 15 minutes for long responses.
+ const SESSION_WEBSOCKET_MAX_AGE_MS = 45 * 60 * 1000;
++// Temporary HTTP/SSE fallback backoff after a WebSocket transport failure: try
++// WebSocket again once the wait elapses so one transient drop does not pin a
++// conversation to full-history HTTP requests until restart.
++const WEBSOCKET_SSE_FALLBACK_BASE_MS = 30_000;
++const WEBSOCKET_SSE_FALLBACK_MAX_MS = 5 * 60_000;
+ const websocketSessionCache = new Map();
+ const websocketDebugStats = new Map();
+-const websocketSseFallbackSessions = new Set();
++const websocketSseFallbackSessions = new Map();
+ function getOrCreateWebSocketDebugStats(sessionId) {
+     let stats = websocketDebugStats.get(sessionId);
+     if (!stats) {
+@@ -675,7 +685,14 @@ function getOrCreateWebSocketDebugStats(sessionId) {
+ }
+ export function getOpenAICodexWebSocketDebugStats(sessionId) {
+     const stats = websocketDebugStats.get(sessionId);
+-    return stats ? { ...stats } : undefined;
++    if (!stats)
++        return undefined;
++    return {
++        ...stats,
++        ...(stats.websocketFallbackActive !== undefined
++            ? { websocketFallbackActive: isWebSocketSseFallbackActive(sessionId) }
++            : {}),
++    };
+ }
+ export function resetOpenAICodexWebSocketDebugStats(sessionId) {
+     if (sessionId) {
+@@ -696,6 +713,7 @@ export function closeOpenAICodexWebSocketSessions(sessionId) {
+         for (const entry of websocketSessionCache.get(sessionId)?.values() ?? [])
+             closeEntry(entry);
+         websocketSessionCache.delete(sessionId);
++        websocketSseFallbackSessions.delete(sessionId);
+         return;
+     }
+     for (const accountEntries of websocketSessionCache.values()) {
+@@ -703,10 +721,14 @@ export function closeOpenAICodexWebSocketSessions(sessionId) {
+             closeEntry(entry);
+     }
+     websocketSessionCache.clear();
++    websocketSseFallbackSessions.clear();
+ }
+ registerSessionResourceCleanup(closeOpenAICodexWebSocketSessions);
+ function isWebSocketSseFallbackActive(sessionId) {
+-    return sessionId ? websocketSseFallbackSessions.has(sessionId) : false;
++    if (!sessionId)
++        return false;
++    const entry = websocketSseFallbackSessions.get(sessionId);
++    return entry !== undefined && Date.now() < entry.retryAfter;
+ }
+ function recordWebSocketSseFallback(sessionId) {
+     if (!sessionId)
+@@ -718,12 +740,27 @@ function recordWebSocketSseFallback(sessionId) {
+ function recordWebSocketFailure(sessionId, error) {
+     if (!sessionId)
+         return;
+-    websocketSseFallbackSessions.add(sessionId);
++    const previous = websocketSseFallbackSessions.get(sessionId);
++    const failures = (previous?.failures ?? 0) + 1;
++    const backoffMs = Math.min(WEBSOCKET_SSE_FALLBACK_BASE_MS * 2 ** (failures - 1), WEBSOCKET_SSE_FALLBACK_MAX_MS);
++    websocketSseFallbackSessions.set(sessionId, {
++        failures,
++        retryAfter: Date.now() + backoffMs,
++    });
+     const stats = getOrCreateWebSocketDebugStats(sessionId);
+     stats.websocketFailures++;
+     stats.lastWebSocketError = formatThrownValue(error);
+     stats.websocketFallbackActive = true;
+ }
++function recordWebSocketSuccess(sessionId) {
++    if (!sessionId)
++        return;
++    websocketSseFallbackSessions.delete(sessionId);
++    const stats = websocketDebugStats.get(sessionId);
++    if (stats) {
++        stats.websocketFallbackActive = false;
++    }
++}
+ let _cachedWebsocket = null;
+ async function getWebSocketConstructor(env) {
+     if (!env && _cachedWebsocket)
+@@ -1127,8 +1164,60 @@ function requestBodyWithoutInput(body) {
      const { input: _input, previous_response_id: _previousResponseId, max_output_tokens: _maxOutputTokens, ...rest } = body;
      return rest;
  }
@@ -299,7 +392,7 @@ index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..6584f48f943ed141f7b41f913f99663a
  }
  function requestBodiesMatchExceptInput(a, b) {
      return JSON.stringify(requestBodyWithoutInput(a)) === JSON.stringify(requestBodyWithoutInput(b));
-@@ -1206,7 +1262,7 @@ async function processWebSocketStream(url, body, headers, output, stream, model,
+@@ -1206,7 +1295,7 @@ async function processWebSocketStream(url, body, headers, output, stream, model,
          }
      }
      try {

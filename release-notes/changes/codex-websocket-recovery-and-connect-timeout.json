@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "codex-websocket-recovery-and-connect-timeout",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Codex conversations return to their live connection after a drop",
+      "body": "When a Codex conversation's live connection drops or fails to open, Infinitary now treats the switch to ordinary HTTP as temporary and returns to the live connection once connections work again, instead of resending the whole conversation on every turn until restart. New provider connections also get a 2-second wait per address instead of giving up after half a second on busy lines.",
+      "noPicture": "Model connections run in the background with no change on screen.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

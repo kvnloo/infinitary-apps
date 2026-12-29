@@ -20,6 +20,7 @@ import { workForUpdate } from "@core/helper/workForUpdate";
 import { JoinHeldError } from "@core/homeMove/joinHeld";
 import { hostEnv, hostPath } from "@core/hostEnv";
 import type { Core } from "@core/index";
+import { ensureConnectAttemptTimeout } from "@core/networkConnectTimeout";
 import { isAllowedOpenExternalUrl } from "@core/openExternal";
 import { PanelLog } from "@core/panels/panelLog";
 import { appPathsFor } from "@core/paths";
@@ -327,6 +328,7 @@ export async function startApp(
 
   // Chromium features the app never uses, off before Chromium reads its
   // feature list, so a quit never waits on one of them (./chromiumFeatures.ts).
+  ensureConnectAttemptTimeout();
   disableChromiumFeatures(app.commandLine);
 
   // On Linux, a locked keyring's prompt can hold the task browser's kept

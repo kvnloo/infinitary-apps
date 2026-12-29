@@ -73,7 +73,12 @@ minimumReleaseAge: 0
 #   unchanged on that assistant message, only to a server that sent them
 #   (docs/custom-api.md, "Protocol and storage profile"). Re-make it on an
 #   upgrade; src/core/pi/bedrockConnection.integration.test.ts and
-#   src/core/pi/chatThinkingBlocks.test.ts fail while it is missing.
+#   src/core/pi/chatThinkingBlocks.test.ts fail while it is missing. Its Codex
+#   WebSocket transport also treats SSE fallback as temporary with exponential
+#   backoff (30 s up to 5 min) and clears it on success or session close, so
+#   one transient connection drop does not pin a conversation to full-history
+#   HTTP requests until restart; src/core/pi/codexWebSocketRecovery.test.ts
+#   fails while it is missing.
 # - @earendil-works/pi-coding-agent: ours, kept across upgrades (1.10.0 still
 #   widens). Rebuilding the model list - a registered provider, a catalog
 #   refresh, a credential change - keeps a provider that narrows its own list

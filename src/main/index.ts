@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureConnectAttemptTimeout } from "../core/networkConnectTimeout";
 import { hostPlatform } from "../core/platform";
 import { computerTrustSettled, trustComputerRootsInBackground } from "../core/trustedRoots";
 import { appExecutable } from "./appExecutable";
@@ -51,6 +52,7 @@ keepFaultSignalsFatal();
 // is made: set here, the hybrid post-quantum key exchange reaches the device
 // link and every outbound HTTPS call (./hybridKeyExchange.ts).
 preferHybridKeyExchange();
+ensureConnectAttemptTimeout();
 
 // Both modes set things Electron reads only before the app is ready - the
 // privileged schemes, userData, hardware acceleration - and Electron is
