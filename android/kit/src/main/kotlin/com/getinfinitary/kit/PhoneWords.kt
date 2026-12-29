@@ -159,6 +159,13 @@ object PhoneWords {
     }
 
     /**
+     * Words after a separator in a text of their own, beside the text they follow: in a language read right to left the
+     * separator stands at their right, toward it, whatever letters they open with (the iPhone's `PhoneWords.following`).
+     */
+    fun following(words: String): String =
+        if (words().rightToLeft) "\u200F · " + apart(words) else " · $words"
+
+    /**
      * Words led by a capital, as a heading reads the Mac's lowercase name of a group: its first letter in upper case,
      * and unchanged in a script with no case.
      */

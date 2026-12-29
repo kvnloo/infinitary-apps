@@ -511,7 +511,7 @@ fun PanelFileStrip(opening: PhoneCardFileOpening, computer: String) {
             if (file != null) {
                 val size = received?.let { PhoneMessages.`phoneCardFileProgress`(PhoneFileSize.words(it), PhoneFileSize.words(file.bytes)) }
                     ?: PhoneFileSize.words(file.bytes)
-                FileLine(file.name, size, Modifier.weight(1f).testTag("panel-file-line"))
+                FileLine(file.name, size, Modifier.weight(1f).testTag("panel-file-line"), stacked = received != null)
             } else {
                 Text(
                     if (received != null) PhoneMessages.`phonePanelFileWaiting`(`computer` = computer) else "", style = PhoneFonts.caption, color = palette.secondary,

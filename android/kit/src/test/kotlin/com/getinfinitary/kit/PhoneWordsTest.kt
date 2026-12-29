@@ -171,4 +171,18 @@ class PhoneWordsTest {
         assertEquals(listOf("its crewmate reported the answer", "Done through INF-3020", german, german, null), closings.map { it.note })
         assertEquals(listOf(4.0, 3.0, 2.0, 1.0, 0.0), closings.map { it.at })
     }
+
+    @Test fun followingWordsKeepSeparatorTowardNameInBothDirections() {
+        assertEquals(" · 70.2 MB", PhoneWords.following("70.2 MB"))
+        try {
+            PhoneWords.source = object : PhoneWords.Source {
+                override val rightToLeft = true
+                override fun format(name: String, fills: List<Any>, count: Int?) = name
+                override fun list(items: List<String>, or: Boolean) = items.joinToString(", ")
+            }
+            assertEquals("\u200F · \u206870.2 MB\u2069", PhoneWords.following("70.2 MB"))
+        } finally {
+            EnglishWords.use()
+        }
+    }
 }

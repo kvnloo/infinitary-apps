@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "phone-file-download-progress-layout",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Download progress stays readable and uncut in phone file rows",
+      "body": "On iPhone, iPad and Android, downloading a file on a card or panel now puts the downloaded amount on its own line under the file name, so the numbers are no longer truncated or run into a long file name. At rest, only the file name truncates when a row is narrow, keeping the separator and file size whole.",
+      "noPicture": "This fixes middle-truncation clipping on narrow phone file rows while downloading; the card and panel layout stay the same.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -33,16 +33,28 @@ struct PhonePanelFileStrip: View {
                 Text(PhoneMessages.cardFileLabel()).textCase(.uppercase).font(PhoneFont.micro).tracking(PhoneFont.labelTracking)
                     .foregroundStyle(PhoneTheme.secondary).fixedSize()
                 if let file {
-                    let size = received.map {
-                        PhoneMessages.phoneCardFileProgress(received: PhoneFileSize.words($0), total: PhoneFileSize.words(file.bytes))
-                    } ?? PhoneFileSize.words(file.bytes)
-                    // Only the name gives way, so a long name never eats the separator or the size.
-                    HStack(spacing: 0) {
-                        Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text).lineLimit(1).truncationMode(.middle)
-                        Text(PhoneWords.following(size)).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).lineLimit(1).fixedSize()
+                    if let received {
+                        let progress = PhoneMessages.phoneCardFileProgress(
+                            received: PhoneFileSize.words(received), total: PhoneFileSize.words(file.bytes))
+                        // Put download progress on its own line under the name so both stay readable while reading (#3467).
+                        VStack(alignment: .leading, spacing: PhoneTheme.space2 / 2) {
+                            Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text)
+                                .lineLimit(1).truncationMode(.middle)
+                            Text(progress).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .ignore).accessibilityLabel("\(file.name) · \(progress)")
+                        .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("panel-file-line")
+                    } else {
+                        let size = PhoneFileSize.words(file.bytes)
+                        // Only the name gives way, so a long name never eats the separator or the size.
+                        HStack(spacing: 0) {
+                            Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text).lineLimit(1).truncationMode(.middle)
+                            Text(PhoneWords.following(size)).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).lineLimit(1).fixedSize()
+                        }
+                        .accessibilityElement(children: .ignore).accessibilityLabel("\(file.name) · \(size)")
+                        .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("panel-file-line")
                     }
-                    .accessibilityElement(children: .ignore).accessibilityLabel("\(file.name) · \(size)")
-                    .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("panel-file-line")
                 } else if received != nil {
                     Text(PhoneMessages.phonePanelFileWaiting(computer: computer)).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
                         .lineLimit(1).accessibilityIdentifier("panel-file-waiting")

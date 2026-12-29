@@ -52,14 +52,30 @@ private struct PhoneCardFileList: View {
         return VStack(alignment: .leading, spacing: PhoneTheme.space2) {
             HStack(spacing: PhoneTheme.space3) {
                 label
-                let size = received.map {
-                    PhoneMessages.phoneCardFileProgress(received: PhoneFileSize.words($0), total: PhoneFileSize.words(file.bytes))
-                } ?? PhoneFileSize.words(file.bytes)
-                let line = PhoneWords.row([file.name, size])
-                (Text(line[0]).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text) + Text(line[1]))
-                    .font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                    .accessibilityIdentifier("card-file-line")
+                if let received {
+                    let progress = PhoneMessages.phoneCardFileProgress(
+                        received: PhoneFileSize.words(received), total: PhoneFileSize.words(file.bytes))
+                    // Put download progress on its own line under the name so a long name never cuts off its digits (#3467).
+                    VStack(alignment: .leading, spacing: PhoneTheme.space2 / 2) {
+                        Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text)
+                            .lineLimit(1).truncationMode(.middle)
+                        Text(progress).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("\(file.name) · \(progress)")
+                    .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("card-file-line")
+                } else {
+                    let size = PhoneFileSize.words(file.bytes)
+                    // Only the name gives way, so a long name never eats the separator or the size.
+                    HStack(spacing: 0) {
+                        Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text)
+                            .lineLimit(1).truncationMode(.middle)
+                        Text(PhoneWords.following(size)).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
+                            .lineLimit(1).fixedSize()
+                    }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("\(file.name) · \(size)")
+                    .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("card-file-line")
+                }
                 Spacer(minLength: 0)
                 if received != nil {
                     Button(PhoneMessages.phoneCommonCancel()) { opening.cancel() }

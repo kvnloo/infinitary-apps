@@ -28,10 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.getinfinitary.kit.PhoneCardFile
 import com.getinfinitary.kit.PhoneCardFileOpening
@@ -183,7 +187,7 @@ internal fun CardFileRow(file: PhoneCardFile, state: PhoneCardFileOpening.State,
             FileLabel()
             val size = received?.let { PhoneMessages.`phoneCardFileProgress`(PhoneFileSize.words(it), PhoneFileSize.words(file.bytes)) }
                 ?: PhoneFileSize.words(file.bytes)
-            FileLine(file.name, size, Modifier.weight(1f).testTag("card-file-line"))
+            FileLine(file.name, size, Modifier.weight(1f).testTag("card-file-line"), stacked = received != null)
             if (received != null) PhoneButton(PhoneMessages.`phoneCommonCancel`(), tag = "card-file-cancel", onClick = onCancel)
             // One file reads at a time, and the viewer shows one file.
             else PhoneButton(PhoneMessages.`cardFileOpen`(), enabled = !busy, tag = "card-file-open", onClick = onOpen)
@@ -201,22 +205,45 @@ internal fun CardFileRow(file: PhoneCardFile, state: PhoneCardFileOpening.State,
 }
 
 /**
- * A file's name in mono and its size or how much of it arrived after it, as a card's row and a panel's strip show them.
- * The row takes its direction from its first letter, so a file's English name keeps its own, and [PhoneWords.row] turns
- * it in Arabic once the size is an Arabic line, which a row at rest never is.
+ * A file's name in mono and its size or download progress, as a card's row and a panel's strip show them.
+ *
+ * At rest (`stacked = false`) the name and size share a line with only the name giving way, so a long name never cuts
+ * the separator or the size. While reading (`stacked = true`), download progress stands on its own line under the name
+ * so the downloaded amount is never truncated or run into the name (#3467).
  */
 @Composable
-internal fun FileLine(name: String, size: String, modifier: Modifier) {
+internal fun FileLine(name: String, size: String, modifier: Modifier, stacked: Boolean = false) {
     val palette = LocalPalette.current
-    val (named, sized) = PhoneWords.row(listOf(name, size))
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(fontFamily = PhoneFonts.mono.fontFamily, color = palette.text)) { append(named) }
-            append(sized)
-        },
-        style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
-        modifier = modifier,
-    )
+    // The testTag lives in `modifier` before clearAndSetSemantics (SentRows.kt): tests and screen readers keep reading
+    // `"$name · $size"` as one line while each Text lays out on its own.
+    val semantic = modifier.clearAndSetSemantics { text = AnnotatedString("$name · $size") }
+    if (stacked) {
+        Column(semantic, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                name,
+                style = PhoneFonts.mono.ownDirectionFromLeading(), color = palette.text,
+                maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+            )
+            Text(
+                size,
+                style = PhoneFonts.caption, color = palette.secondary,
+            )
+        }
+    } else {
+        Row(semantic, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                style = PhoneFonts.mono.ownDirectionFromLeading(), color = palette.text,
+                maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                PhoneWords.following(size),
+                style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary,
+                maxLines = 1, softWrap = false,
+            )
+        }
+    }
 }
 
 @Composable

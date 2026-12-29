@@ -287,6 +287,21 @@ class PhoneMessagesTest {
         assertEquals(listOf(name, " · $english"), PhoneWords.row(listOf(name, english)))
     }
 
+    /** The size beside a file name in a text of its own puts the separator toward the name in Arabic too (#3467). */
+    @Test
+    fun wordsFollowingAFileNameKeepSeparatorTowardIt() {
+        speak("ar")
+        val arabic = PhoneWords.following("70.2 MB")
+        assertTrue("\"$arabic\" does not open right to left", TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(arabic, 0, arabic.length))
+        val bidi = Bidi(arabic, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        val dot = bidi.getVisualIndex(arabic.indexOf('·'))
+        val sizeAt = arabic.indexOf("70.2 MB")
+        val sizeCols = (sizeAt until sizeAt + "70.2 MB".length).map(bidi::getVisualIndex)
+        assertTrue("\"$arabic\" did not put the dot right of the size", dot > sizeCols.max())
+        speak("en")
+        assertEquals(" · 70.2 MB", PhoneWords.following("70.2 MB"))
+    }
+
     /** Whether [line], its direction taken from its first letter, reads right to left with every letter of [name] right of every other letter. */
     private fun nameStandsFirst(line: String, name: String): Boolean {
         val bidi = Bidi(line, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
