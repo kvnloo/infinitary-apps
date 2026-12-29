@@ -107,6 +107,7 @@ export {
   whichIs,
 } from "./forge";
 export { type GitHubCli, githubCliFor } from "./githubCli";
+export { checkEndingNoChecks, repoWorkflowPath } from "./noChecks";
 export {
   NO_MISTAKES_ATTESTATION_PREFIX,
   NO_MISTAKES_SIGNATURE,

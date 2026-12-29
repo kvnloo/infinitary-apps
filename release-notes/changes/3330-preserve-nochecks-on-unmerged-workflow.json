@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "preserve-nochecks-on-unmerged-workflow",
+      "kind": "fix",
+      "title": "Unmerged pull-request workflows no longer clear a project's no-checks record",
+      "body": "On a GitHub repository recorded as running no pull-request checks, a check run from a workflow file added on an unmerged pull request (absent from the default branch) previously cleared the repository's no-checks record and stalled unrelated batches for two hours. Infinitary now checks whether a repository workflow exists on the default or working branch before ending the no-checks record, while still enforcing the check on the pull request that added it.",
+      "area": "projects",
+      "noPicture": "A background check-reading fix with no visible change to the window.",
+      "noDocsSite": "No documented behavior changes; the existing no-checks rule now ignores unmerged branch-only workflows.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

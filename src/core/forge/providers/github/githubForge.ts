@@ -48,7 +48,7 @@ import {
 import { waysUnderRules } from "../../mergeWays";
 import { answerOfResponse } from "./answers";
 import { GitHubAttachments, githubStoryDestination } from "./attachments";
-import { GitHubChecks } from "./checkReads";
+import { GitHubChecks, githubWorkflowOnBranch } from "./checkReads";
 import { CODEOWNERS_PATHS, codeOwnersFor, parseCodeOwners } from "./codeOwners";
 import { readCommitFiles, readOwnComments, readPullComments } from "./comments";
 import { GitHubContributions } from "./contributions";
@@ -510,6 +510,16 @@ export class GitHubForge implements Forge {
 
   checks(change: ForgeChange, movedPast?: string) {
     return this.checkReads(change).read(change, movedPast);
+  }
+
+  workflowOnBranch(path: string, branch?: string) {
+    return githubWorkflowOnBranch(
+      this.repoPath(),
+      () => this.defaultBranch(),
+      (p) => this.request("GET", p),
+      path,
+      branch,
+    );
   }
 
   private get watchReads(): GitHubWatchReads {

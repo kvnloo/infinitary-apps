@@ -19,11 +19,12 @@ import {
   repairTrialOf,
   SQUASH_ONLY_WORDS,
 } from "@shared/batches";
-import { checkSnapshotSummary, checksThatRan, isRedCheckState } from "@shared/checkSnapshot";
+import { checkSnapshotSummary, isRedCheckState } from "@shared/checkSnapshot";
 import { englishOf, type Said, wordSaid } from "@shared/i18n/said";
 import type { RepoView } from "@shared/repos";
 import { resolvedWorkBranch } from "@shared/workingBranch";
 import {
+  checkEndingNoChecks,
   type Forge,
   type ForgeChange,
   type ForgeCheck,
@@ -1237,8 +1238,11 @@ export class Batches {
     };
     const checks = await forge.checks(change);
     // A check that ran on the batch pull request ends the project's record
-    // that it runs none, as on a change's own pull request.
-    const [ran] = repo.noChecks ? checksThatRan(checks.items) : [];
+    // that it runs none unless it came solely from a workflow absent from the
+    // default (or working) branch (#3330).
+    const ran = repo.noChecks
+      ? await checkEndingNoChecks(forge, checks.items, repo.workingBranch ?? undefined)
+      : undefined;
     if (ran)
       this.options.repos.endNoChecks(repo.id, { check: ran.name, change: forge.label(change) });
     // Every check passed or skipped is green. A reading where no check ran - none at

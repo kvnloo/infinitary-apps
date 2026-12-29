@@ -72,7 +72,14 @@ export class FakeForge implements Forge {
   /** The checks GitHub holds at named versions, or its refusal there; other versions read `states`. */
   atHead: Record<
     string,
-    { name: string; state: ForgeCheckState; statusId?: number; detail?: string }[] | Error
+    | {
+        name: string;
+        state: ForgeCheckState;
+        statusId?: number;
+        detail?: string;
+        workflowPath?: string;
+      }[]
+    | Error
   > = {};
   readonly calls: string[] = [];
 
@@ -89,6 +96,7 @@ export class FakeForge implements Forge {
   async defaultBranch() {
     return "main";
   }
+  workflowOnBranch?: Forge["workflowOnBranch"];
   drafts: boolean[] = [];
   /** The base each opening asked for; undefined is the default branch. */
   bases: (string | undefined)[] = [];

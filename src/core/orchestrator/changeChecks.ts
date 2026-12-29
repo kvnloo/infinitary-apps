@@ -6,7 +6,6 @@ import {
   CHECK_WAITING_TO_START_WORDS,
   checkSnapshotSummary,
   checksStillRunning,
-  checksThatRan,
   checksWaitingToStart,
   currentCheckStatus,
   type MainCheckEvidence,
@@ -27,6 +26,7 @@ import { appTool } from "../axi/appToolWords";
 import {
   allowanceResetOf,
   BATCH_CHECK,
+  checkEndingNoChecks,
   describeCheckState,
   type Forge,
   type ForgeChange,
@@ -338,6 +338,7 @@ export class ChangeChecks {
           !this.checksPending(record, { change, forge, ...project }, checks))
           ? await inTurn(forge.pull(change.number).catch(() => undefined))
           : undefined;
+      const ending = await inTurn(this.noChecksEnding({ change, forge, ...project }, checks.items));
       this.assertCheckTarget(record, change);
       const conflict = conflictsAt(reviewed, change.headSha);
       return shared((): WatchedReading => {
@@ -357,6 +358,7 @@ export class ChangeChecks {
             checks.complete,
             checks.problem,
             main,
+            ending,
           );
           return observed;
         });
@@ -790,6 +792,8 @@ export class ChangeChecks {
       // A conflict where nothing runs arms no watch: GitHub starts no
       // pull_request workflow until the branch is brought up to date, and
       // these words already tell the reader (#1757).
+      const ending = await this.noChecksEnding(checked, checks.items);
+      this.assertCheckTarget(record, change);
       const stillRunning =
         this.checksPending(record, checked, checks) &&
         !(conflict && (noCheckRan(checks.items) || waitsOnlyForRuns(checks.items)));
@@ -803,6 +807,7 @@ export class ChangeChecks {
         checks.complete,
         checks.problem,
         main,
+        ending,
       );
       const lines = checks.items.map((check) => `- ${check.name}: ${describeCheckState(check)}`);
       const after = this.options.tasks.get(record.id)?.delivery;
@@ -1060,17 +1065,32 @@ export class ChangeChecks {
    * checks hold the merge again, and one Activity line names the check. Every
    * reading of the change's checks calls it, a merge's own reading included.
    */
-  endNoChecks(
+  async endNoChecks(
     checked: Pick<CheckedChange, "project" | "forge" | "change">,
     checks: readonly ForgeCheck[],
+  ): Promise<void> {
+    const ran = await this.noChecksEnding(checked, checks);
+    this.applyEndNoChecks(checked, ran);
+  }
+
+  private async noChecksEnding(
+    checked: Pick<CheckedChange, "project" | "forge" | "change">,
+    checks: readonly ForgeCheck[],
+  ): Promise<ForgeCheck | undefined> {
+    if (!checked.project || !this.projectRunsNoChecks(checked)) return undefined;
+    const branch = this.options.repos.get(checked.project)?.workingBranch ?? undefined;
+    return checkEndingNoChecks(checked.forge, checks, branch);
+  }
+
+  private applyEndNoChecks(
+    checked: Pick<CheckedChange, "project" | "forge" | "change">,
+    ran: ForgeCheck | undefined,
   ): void {
-    if (!checked.project || !this.projectRunsNoChecks(checked)) return;
-    const [ran] = checksThatRan(checks);
-    if (ran)
-      this.options.repos.endNoChecks(checked.project, {
-        check: ran.name,
-        change: checked.forge.label(checked.change),
-      });
+    if (!ran || !checked.project || !this.projectRunsNoChecks(checked)) return;
+    this.options.repos.endNoChecks(checked.project, {
+      check: ran.name,
+      change: checked.forge.label(checked.change),
+    });
   }
 
   /**
@@ -1088,6 +1108,7 @@ export class ChangeChecks {
     complete?: boolean,
     problem?: string,
     main?: MainCheckEvidence & { head: string },
+    endingNoChecks?: ForgeCheck,
   ): void {
     const at = this.context.now();
     const task = this.options.tasks.get(taskId);
@@ -1096,7 +1117,7 @@ export class ChangeChecks {
     const label = checked ? checked.forge.label(checked.change) : undefined;
     if (checked) {
       this.noteChange(taskId, checked);
-      this.endNoChecks(checked, checks);
+      this.applyEndNoChecks(checked, endingNoChecks);
     }
     const round = change ? observeCheckRepair(task.delivery, change.headSha, checks, at) : {};
     // The reading names the pull request it is of: the change record binds

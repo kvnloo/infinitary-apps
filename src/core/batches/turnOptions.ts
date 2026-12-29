@@ -31,6 +31,7 @@ const FORGE_CALLS: Record<ForgeCall, "read" | "effect"> = {
   findProject: "read",
   projectAccess: "read",
   defaultBranch: "read",
+  workflowOnBranch: "read",
   branchHead: "read",
   branchPage: "read",
   branchChecks: "read",

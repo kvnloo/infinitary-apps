@@ -918,4 +918,76 @@ describe("GitHubForge", () => {
       "in_progress",
     );
   });
+
+  it("attaches workflowPath from workflow runs and checks whether a workflow file exists on the default branch (#3330)", async () => {
+    const head = "deadbeef0123456789abcdef0123456789abcdef";
+    const { forge } = await stub({
+      "GET /repos/octo/meter": () => ({ json: { default_branch: "main" } }),
+      [`GET /repos/octo/meter/commits/${head}/check-runs`]: () => ({
+        json: {
+          check_runs: [
+            {
+              id: 101,
+              name: "sub-lint",
+              status: "completed",
+              conclusion: "success",
+              check_suite: { id: 500 },
+              app: { slug: "github-actions" },
+              pull_requests: [{ number: 12 }],
+            },
+          ],
+        },
+      }),
+      [`GET /repos/octo/meter/commits/${head}/status`]: () => ({ json: { statuses: [] } }),
+      "GET /repos/octo/meter/actions/runs": () => ({
+        json: {
+          total_count: 1,
+          workflow_runs: [
+            {
+              id: 9001,
+              name: "Sub CI",
+              path: ".github/workflows/sub-ci.yml",
+              event: "pull_request",
+              pull_requests: [{ number: 12 }],
+              run_number: 1,
+              workflow_id: 77,
+              check_suite_id: 500,
+              status: "completed",
+              conclusion: "success",
+              head_sha: head,
+              head_branch: "feat/sub-ci",
+            },
+          ],
+        },
+      }),
+      "GET /repos/octo/meter/contents/.github/workflows/sub-ci.yml": () => ({
+        status: 404,
+        json: { message: "Not Found" },
+      }),
+      "GET /repos/octo/meter/contents/.github/workflows/ci.yml": () => ({
+        json: { type: "file", path: ".github/workflows/ci.yml" },
+      }),
+      "GET /repos/octo/meter/contents/.github/workflows/flaky.yml": () => ({
+        status: 500,
+        json: { message: "Internal Server Error" },
+      }),
+    });
+
+    const reading = await forge.checks({
+      number: 12,
+      url: null,
+      branch: "feat/sub-ci",
+      headSha: head,
+    });
+    expect(reading.items).toEqual([
+      expect.objectContaining({
+        name: "sub-lint",
+        state: "success",
+        workflowPath: ".github/workflows/sub-ci.yml",
+      }),
+    ]);
+    expect(await forge.workflowOnBranch(".github/workflows/sub-ci.yml")).toBe(false);
+    expect(await forge.workflowOnBranch(".github/workflows/ci.yml")).toBe(true);
+    expect(await forge.workflowOnBranch(".github/workflows/flaky.yml")).toBeUndefined();
+  });
 });

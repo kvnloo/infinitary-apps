@@ -265,6 +265,7 @@ export class GitHubChecks {
           run: run.id,
           workflow: run.workflow_id,
           ...(run.name ? { workflowName: run.name } : {}),
+          ...(run.path ? { workflowPath: run.path } : {}),
           event: run.event,
           ...(QUEUED_RUN.has(run.status)
             ? queuedSince(run.run_started_at ?? run.created_at)
@@ -708,6 +709,7 @@ export class GitHubChecks {
                 run: workflow.id,
                 workflow: workflow.workflow_id,
                 ...(workflow.name ? { workflowName: workflow.name } : {}),
+                ...(workflow.path ? { workflowPath: workflow.path } : {}),
                 event: workflow.event,
               }
             : {}),
@@ -734,7 +736,13 @@ export class GitHubChecks {
         check.state === "cancelled" &&
         (await this.awaitsNewerRun(run, from, later, runs, messagesOf))
       )
-        return [{ name: check.name, state: "pending" }];
+        return [
+          {
+            name: check.name,
+            state: "pending",
+            ...(check.workflowPath ? { workflowPath: check.workflowPath } : {}),
+          },
+        ];
       if (check.state === "failure" && (await this.failureAllowed(run, from, requiredNames)))
         return [{ ...check, state: "neutral", failureAllowed: true }];
       return [check];
@@ -755,19 +763,22 @@ export class GitHubChecks {
         // that passed must stand behind the drop: a later run cancelled before
         // any job holds no check that would read red in its place.
         const unfinished = later.filter((next) => next.status !== "completed");
-        if (unfinished.length > 0)
+        if (unfinished.length > 0) {
+          const workflowPath = check.workflowPath ? { workflowPath: check.workflowPath } : {};
           return [
             unfinished.every((next) => QUEUED_RUN.has(next.status))
               ? {
                   name: check.name,
                   state: "pending",
+                  ...workflowPath,
                   ...queuedSince(
                     unfinished[unfinished.length - 1]?.run_started_at ??
                       unfinished[unfinished.length - 1]?.created_at,
                   ),
                 }
-              : { name: check.name, state: "pending" },
+              : { name: check.name, state: "pending", ...workflowPath },
           ];
+        }
         if (
           check.state === "cancelled" &&
           run.id !== undefined &&
@@ -976,6 +987,7 @@ function jobless(scoped: SuiteRunJson[], checks: CheckRunJson[]): ForgeCheck[] {
         ...(run.id !== undefined ? { run: run.id } : {}),
         workflow: run.workflow_id,
         ...(run.name ? { workflowName: run.name } : {}),
+        ...(run.path ? { workflowPath: run.path } : {}),
         event: run.event,
         ...checkTimes(run.run_started_at, null),
       },
@@ -1052,4 +1064,32 @@ function inPostedOrder(statuses: readonly StatusJson[]): StatusJson[] {
     const [left, right] = [key(a), key(b)];
     return left < right ? -1 : left > right ? 1 : 0;
   });
+}
+
+/**
+ * Whether `path` exists on `branch` (or the repository's default branch when
+ * omitted). Resolves the branch first so a missing repository or branch never
+ * masquerades as a missing workflow file (#3330).
+ */
+export async function githubWorkflowOnBranch(
+  repoPath: string,
+  defaultBranch: () => Promise<string>,
+  read: (path: string) => Promise<unknown>,
+  path: string,
+  branch?: string,
+): Promise<boolean | undefined> {
+  let ref: string;
+  try {
+    ref = branch?.trim() || (await defaultBranch());
+  } catch {
+    return undefined;
+  }
+  try {
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    await read(`${repoPath}/contents/${encoded}?ref=${encodeURIComponent(ref)}`);
+    return true;
+  } catch (caught) {
+    if (caught instanceof ForgeError && caught.failure === "not-found") return false;
+    return undefined;
+  }
 }

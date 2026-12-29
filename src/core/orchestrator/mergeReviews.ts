@@ -794,7 +794,7 @@ export class MergeReviews {
       };
     }
     const items = checks.items;
-    this.checks.endNoChecks({ forge, change, ...projectOf(located) }, items);
+    await this.checks.endNoChecks({ forge, change, ...projectOf(located) }, items);
     this.checks.observeReview(taskId, pull);
     const held = readinessStop(
       forge,

@@ -1083,6 +1083,60 @@ describe('a project with no checks (docs/forge.md, "A project with no checks")',
     await service.checkTool.checkForCrew(task.id);
     expect(service.checks.reading(task.id)?.overall).toBe("pending");
   });
+
+  it("keeps the project's no-checks record when a check runs only from a workflow absent from the default branch, while still holding that PR (#3330)", async () => {
+    const { tasks, repos, service, forge, task, repoId, headSha, heard, absence } =
+      await noCiProject();
+    await service.checkTool.checkForCrew(task.id, { absentChecks: absence });
+    expect(repos.get(repoId)?.noChecks).toBeDefined();
+
+    // An unmerged PR adds a path-filtered workflow under .github/workflows/ that is not on main.
+    let workflowOnMain = false;
+    forge.workflowOnBranch = async (path) =>
+      path === ".github/workflows/sub-ci.yml" ? workflowOnMain : false;
+    insertTask(tasks, {
+      id: "pr50cafe",
+      repoId,
+      repoDir: task.repoDir,
+      branch: "fm/task-pr50cafe",
+    });
+    forge.atHead[headSha] = [
+      {
+        name: "sub-lint",
+        state: "pending",
+        workflowPath: ".github/workflows/sub-ci.yml",
+      },
+    ];
+    await service.checkTool.checkForCrew("pr50cafe");
+    // The PR's own running check still holds THAT PR...
+    expect(service.checks.reading("pr50cafe")?.overall).toBe("pending");
+    expect((await service.merges.merge("pr50cafe")).ok).toBe(false);
+    // ...without clearing the repository's noChecks record for unrelated work!
+    expect(repos.get(repoId)?.noChecks).toBeDefined();
+    expect(heard).toHaveLength(1);
+
+    // An unrelated change with zero checks still reads as no checks.
+    const unrelatedHead = "00112233445566778899aabbccddeeff00112233";
+    if (!forge.change) throw new Error("expected change");
+    forge.change = { ...forge.change, headSha: unrelatedHead };
+    forge.atHead[unrelatedHead] = [];
+    insertTask(tasks, {
+      id: "unrel001",
+      repoId,
+      repoDir: task.repoDir,
+      branch: "fm/task-unrel001",
+    });
+    await service.checkTool.checkForCrew("unrel001");
+    expect(service.checks.reading("unrel001")?.overall).toBe("green");
+    expect(tasks.get("unrel001")?.delivery?.ciWatch).toBeUndefined();
+
+    // Once that workflow actually exists on the default branch, a check from it ends noChecks.
+    workflowOnMain = true;
+    forge.change = { ...forge.change, headSha };
+    await service.checkTool.checkForCrew("pr50cafe");
+    expect(repos.get(repoId)?.noChecks).toBeUndefined();
+    expect(heard.at(-1)).toEqual({ kind: "ended", check: "sub-lint", change: "#23" });
+  });
 });
 
 /**

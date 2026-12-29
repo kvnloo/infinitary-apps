@@ -1421,7 +1421,7 @@ export class ChangeMerge {
         stop: isSignInForgeFailure(caught) ? "sign-in" : "checks",
       };
     }
-    this.checks.endNoChecks({ forge, change, ...project }, checks.items);
+    await this.checks.endNoChecks({ forge, change, ...project }, checks.items);
     // Captain F4: final results precede both bypass preparation and sending.
     if (checks.problem)
       return { ok: false, text: `The checks cannot be read. ${checks.problem}`, stop: "checks" };

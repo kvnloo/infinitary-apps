@@ -112,6 +112,8 @@ export type ForgeCheck = {
   workflow?: number;
   /** The name of the workflow `workflow` identifies, as the host keeps it. */
   workflowName?: string;
+  /** The workflow file path that started this run, as the host keeps it (e.g. `.github/workflows/ci.yml`). */
+  workflowPath?: string;
   event?: string;
   status?: string;
   conclusion?: string | null;
@@ -652,6 +654,12 @@ export interface Forge {
   /** One project by its exact owner/name, or null; absent where the host cannot look one up. */
   findProject?(fullName: string): Promise<ForgeProject | null>;
   defaultBranch(): Promise<string>;
+  /**
+   * Whether `path` (e.g. `.github/workflows/ci.yml`) exists on `branch` (or the
+   * repository's default branch when omitted). Answers `false` only when the host
+   * positively says the file is absent there; `undefined` when unread.
+   */
+  workflowOnBranch?(path: string, branch?: string): Promise<boolean | undefined>;
   /**
    * Offer the branch as a proposed change; on a plain host this sends it up.
    * `base` names the branch it targets where the host takes one (INF-1873);
