@@ -124,6 +124,8 @@ export type RoutingPool = {
    * read only to say why a task there took a lower level, as this Mac's own.
    */
   withheld?: WithheldModel[];
+  /** Providers on this computer currently held by a first-mate reserve (#1167). */
+  reservedProviders?: Readonly<Record<string, number>>;
 };
 
 /** A read-only evaluation: smaller rank preserves the stronger requested preference. */
@@ -232,6 +234,8 @@ export class Router {
        * lands only with the next allowance request.
        */
       layHeld?: (rows: readonly QuotaProviderView[]) => QuotaProviderView[];
+      /** Providers currently held back by a first-mate reserve percentage (#1167), by Pi provider id. */
+      reservedProviders?: () => Record<string, number>;
       placedWork?: PlacedWorkScores;
       settings: SettingsStore;
       decisions: DecisionStore;
@@ -676,6 +680,7 @@ export class Router {
             levels: input.slotted ?? [],
             ...(this.options.slots ? { listed: this.options.slots.listedAmong(pooled) } : {}),
           },
+          options.pool ? options.pool.reservedProviders : this.options.reservedProviders?.(),
         );
     const result: RouteResult = {
       bucket: decision.bucket,

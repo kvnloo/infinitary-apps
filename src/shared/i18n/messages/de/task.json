@@ -206,6 +206,7 @@
   "taskPosturePutOffDate": "Bis zu einer festgelegten Zeit verschoben",
   "taskPosturePutOffEvent": "Bis zu einem Ereignis von {source} verschoben",
   "taskPosturePutOffWord": "Verschoben, bis du es sagst",
+  "taskPostureReserve": "Für Ersten Offizier reserviert",
   "taskPostureReview": "Wartet auf das Review von {who}",
   "taskPostureReviewUnnamed": "Wartet auf ein erforderliches Review",
   "taskPostureSettlement": "Aufgabe wird abgeschlossen",

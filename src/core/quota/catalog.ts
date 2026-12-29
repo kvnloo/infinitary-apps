@@ -107,7 +107,7 @@ function slugAppliesToModel(slug: string, modelId: string): boolean {
   return false;
 }
 
-function modelScope(
+export function modelScope(
   provider: QuotaProviderView,
   nowMs: number,
   modelId?: string,

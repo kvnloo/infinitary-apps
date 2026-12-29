@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-account-reserve",
+      "kind": "feature",
+      "title": "Reserve part of an account's allowance for your first mate",
+      "body": "You can now set an optional per-account reserve percentage in Settings → Intelligence (unset by default). Once remaining allowance reaches that share, crew work stops using the account and shifts to other eligible accounts or models, while your first mate keeps going. Any task held back by the reserve says so along with when the allowance resets.",
+      "area": "subscriptions",
+      "noPicture": "An optional row-menu reserve setting that is unset by default.",
+      "docsSite": [
+        "subscriptions-and-quota"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

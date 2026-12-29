@@ -13,8 +13,7 @@ import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AccountView } from "@shared/accounts";
 import { savedUseOn } from "@shared/accountUseOn";
 import { type CutOff, isLapsedRefresh } from "@shared/authFailure";
-import { type AccountBudget, accountBudgetSchema, budgetPeriod } from "@shared/budget";
-import { takesBudget } from "@shared/budgetProviders";
+import type { AccountBudget } from "@shared/budget";
 import { CLAUDE_ACCESS_ACCOUNT_LABEL, type ClaudeAccessSource } from "@shared/claudeAccess";
 import { isClientIssueReason } from "@shared/claudeClient";
 import {
@@ -62,6 +61,12 @@ import {
 } from "../accounts/credentialHealth";
 import type { AppPaths } from "../paths";
 import type { AccountCutOff, AccountRecord, HoldSeen, QuotaWait } from "./accountRecord";
+import {
+  readAccountBudget,
+  readCrewReserve,
+  writeAccountBudget,
+  writeCrewReserve,
+} from "./accountReserve";
 import { AccountVaultCustom } from "./accountVaultCustom";
 import type { AccountVaultOptions } from "./accountVaultOptions";
 import { COPILOT_PROVIDER_ID, copilotMeterAuth } from "./copilotMeter";
@@ -289,6 +294,9 @@ export class AccountVault {
       ...(account.useSavedResets === true ? { useSavedResets: true } : {}),
       ...(account.allowanceReader ? { allowanceReader: account.allowanceReader } : {}),
       ...(this.budget(account.id) ? { budget: this.budget(account.id) } : {}),
+      ...(this.crewReserve(account.id) !== undefined
+        ? { crewReservePercent: this.crewReserve(account.id) }
+        : {}),
       ...(account.useOn ? { useOn: [...account.useOn] } : {}),
       createdAt: account.createdAt,
       ...(account.lastConnectedAt ? { lastConnectedAt: account.lastConnectedAt } : {}),
@@ -1336,38 +1344,27 @@ export class AccountVault {
     return account.allowanceReader;
   }
 
-  /**
-   * The person's Save or Remove of an account's spending budget
-   * (docs/quota.md, "A spending budget"): only an account billed by use with
-   * no allowance Infinitary reads takes one (`takesBudget`).
-   */
+  /** Save or remove an account's spending budget (docs/quota.md, "A spending budget"). */
   setBudget(accountId: string, budget: AccountBudget | undefined): void {
-    const account = this.requireRegistryAccount(accountId);
-    if (budget !== undefined && !takesBudget(account.providerId)) {
-      throw new Error("Only an account billed by use takes a spending budget.");
-    }
-    const before = this.budget(accountId);
-    if (budget !== undefined) account.budget = accountBudgetSchema.parse(budget);
-    else delete account.budget;
-    this.saveRegistry();
-    // The hold the old budget set, until its period's end, is the old
-    // budget's answer: the new one's next reading holds the account again
-    // only if it too is spent.
-    const standing = this.cutOff(accountId);
-    if (
-      before &&
-      standing?.class === "no_headroom" &&
-      standing.resetsAt === budgetPeriod(before.period, this.now()).end
-    )
-      this.clearCutOff(accountId);
+    const clear = writeAccountBudget(
+      this.requireRegistryAccount(accountId),
+      budget,
+      this.now(),
+      this.cutOff(accountId),
+      () => this.saveRegistry(),
+    );
+    if (clear) this.clearCutOff(accountId);
   }
 
   /** The account's spending budget, when one is saved and still reads as one. */
   budget(accountId: string): AccountBudget | undefined {
-    const account = this.registry.accounts.find((entry) => entry.id === accountId);
-    if (!account?.budget || !this.get(accountId)) return undefined;
-    const read = accountBudgetSchema.safeParse(account.budget);
-    return read.success ? read.data : undefined;
+    return readAccountBudget(this.get(accountId));
+  }
+  setCrewReserve(accountId: string, percent: number | undefined): void {
+    writeCrewReserve(this.requireRegistryAccount(accountId), percent, () => this.saveRegistry());
+  }
+  crewReserve(accountId: string): number | undefined {
+    return readCrewReserve(this.get(accountId));
   }
 
   /** A custom connection's Save changed or removed its allowance reader. */

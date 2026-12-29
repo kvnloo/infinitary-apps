@@ -468,3 +468,13 @@ Close to a model's own limit, a conversation summarizes a little sooner than its
 A lower number costs less; a higher one keeps more of the conversation in full.
 When the number you pick lets a model run past a point where its requests cost more, the row names that model and the point.
 A conversation already open follows a change at its next message, on your other computers too; a conversation with Claude follows it when it next starts.
+
+## Reserve allowance for your first mate
+
+To stop crew work before it uses up the account your first mate runs on, open that account's menu in **Settings → Intelligence** and choose **Reserve for first mate**.
+Enter the share of remaining allowance to keep (from 1 to 99%), then press **Save**.
+Leave it unset to change nothing.
+
+Once an active allowance window drops to or below the reserve, Infinitary stops routing crew work to that account and shifts crew tasks to other eligible accounts or models, while your first mate keeps using the reserved share.
+If no other model can take a task, the task pauses and says it is held for your first mate's reserve along with when the allowance resets.
+Crew work resumes on its own after the reset, or right away if you lower or remove the reserve.

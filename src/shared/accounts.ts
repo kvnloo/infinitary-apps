@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountReserveSchema } from "./accountReserve";
 import { useOnSchema } from "./accountUseOn";
 import { CUT_OFF_CLASSES } from "./authFailure";
 import { accountBudgetSchema } from "./budget";
@@ -53,6 +54,12 @@ export const accountViewSchema = z.object({
    * (docs/quota.md, "A spending budget"). Absent is none, and on an older side.
    */
   budget: accountBudgetSchema.optional(),
+  /**
+   * Percentage of remaining allowance kept for the first mate (#1167): once
+   * remaining allowance is at or below this share, crew work stops using the
+   * account while the first mate keeps going. Absent is unset, and on an older side.
+   */
+  crewReservePercent: accountReserveSchema.optional(),
   /**
    * Use saved resets on their own (docs/quota.md "Saved resets on their
    * own"): with work waiting on its spent Codex allowance, Infinitary may

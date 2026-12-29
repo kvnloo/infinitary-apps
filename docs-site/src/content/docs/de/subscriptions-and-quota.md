@@ -468,3 +468,13 @@ Nahe der eigenen Grenze eines Modells fasst eine Unterhaltung etwas vor ihrem Pu
 Eine niedrigere Zahl kostet weniger; eine höhere behält mehr von der Unterhaltung vollständig.
 Wenn die gewählte Zahl ein Modell über einen Punkt hinauslaufen lässt, ab dem seine Anfragen mehr kosten, nennt die Zeile dieses Modell und den Punkt.
 Eine schon offene Unterhaltung folgt einer Änderung bei ihrer nächsten Nachricht, auch auf deinen anderen Computern; eine Unterhaltung mit Claude folgt ihr, wenn sie das nächste Mal startet.
+
+## Kontingent für den Ersten Offizier reservieren {#reserve-allowance-for-your-first-mate}
+
+Um Crew-Arbeit anzuhalten, bevor sie das Konto deines Ersten Offiziers aufbraucht, öffne das Menü dieses Kontos unter **Einstellungen → Intelligenz** und wähle **Für Ersten Offizier reservieren**.
+Gib den verbleibenden Anteil ein, der frei bleiben soll (1 bis 99 %), und klicke auf **Speichern**.
+Lass die Einstellung leer, damit sich nichts ändert.
+
+Sobald ein aktives Kontingentfenster den Reservewert erreicht oder unterschreitet, leitet Infinitary keine Crew-Arbeit mehr an dieses Konto weiter und weicht auf andere geeignete Konten oder Modelle aus, während dein Erster Offizier die Reserve weiter nutzt.
+Kann kein anderes Modell die Aufgabe übernehmen, pausiert sie und nennt sowohl die Reserve für den Ersten Offizier als auch den Zeitpunkt der Rücksetzung.
+Crew-Arbeit läuft nach der Rücksetzung von selbst weiter oder sofort, wenn du die Reserve senkst oder entfernst.

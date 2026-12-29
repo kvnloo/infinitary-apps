@@ -520,6 +520,11 @@ export type CoreServices = {
    */
   setBudget: (accountId: string, budget: AccountBudget | null) => Promise<void>;
   /**
+   * Optional percentage of allowance kept for the first mate on one of this
+   * Mac's own metered accounts, or null to clear it (#1167).
+   */
+  setCrewReserve: (accountId: string, percent: number | null) => Promise<void>;
+  /**
    * A row's sign-in ended, done or not: a Claude account it left on the
    * Terminal's login is asked for its one sign-in again (`ClaudeAccountCards.signInEnded`).
    */

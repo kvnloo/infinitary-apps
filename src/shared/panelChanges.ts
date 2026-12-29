@@ -129,6 +129,10 @@ export const PANEL_CHANGES = {
   "account-use-on": true,
   "account-keep-going": ["consent", "Keep going on credits spends money past the plan"],
   "account-budget": ["consent", "Sets how much routed work may spend on a pay-per-use account"],
+  "account-crew-reserve": [
+    "consent",
+    "Sets how much of an account's allowance to keep for the first mate",
+  ],
   "account-use-reset": ["consent", "Spends one of an account's saved resets"],
   "account-use-saved-resets": [
     "consent",

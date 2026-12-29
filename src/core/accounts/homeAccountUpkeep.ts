@@ -121,6 +121,8 @@ export function startHomeAccountUpkeep({
         autoSavedResets.read();
         syncClaudeCards();
         firstmate.onQuotaRefreshed();
+        supervisor.reconcileCutOffs();
+        scheduleWorkPresentation("quota");
         // A start that found no room here, or that this Mac's spent allowance stopped, may route again.
         void supervisor.starts.allowanceRead(LOCAL_MACHINE_ID);
         // A refresh may clear a quota-reset gate (R1).

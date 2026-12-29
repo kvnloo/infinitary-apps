@@ -2,7 +2,7 @@ import { budgetSpentWords } from "@shared/budgetWords";
 import { escapeHtml } from "@shared/cardBodyMarkup";
 import type { CardAction } from "@shared/cards";
 import { HERE } from "@shared/deviceNames";
-import { formatDateTime, formatTime } from "@shared/i18n/format";
+import { formatDateTime, formatNumber, formatTime } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { levelName, levelWordInSentence } from "@shared/levelWords";
 import { SLOTS, type Slot } from "@shared/modelSlots";
@@ -73,8 +73,33 @@ function spentStartWords(facts: SpentStartFacts): string {
         ` ${catalogEntry(provider)?.name ?? spent.names?.[provider] ?? provider}'s allowance is its spending budget of ${budget.usd} US dollars a ${budget.period}, spent until the ${budget.period} ends.`,
     )
     .join("");
+  const allReserved =
+    spent.providers.length > 0 &&
+    spent.providers.every((provider) => spent.reserves?.[provider] !== undefined);
+  const singleReserve =
+    allReserved && spent.providers.length === 1
+      ? spent.reserves?.[spent.providers[0] ?? ""]
+      : undefined;
   // i18n-exempt: served to the first mate's model
-  return `${facts.who}'s ${providerNames(spent)} allowance for ${levelName(facts.bucket)} tasks is spent${resets}.${budgets} ${room}`;
+  const reserves =
+    singleReserve !== undefined
+      ? ""
+      : Object.entries(spent.reserves ?? {})
+          .map(
+            ([provider, percent]) =>
+              ` ${catalogEntry(provider)?.name ?? spent.names?.[provider] ?? provider} is held back at your first mate's ${percent}% reserve until it resets.`,
+          )
+          .join("");
+  const status =
+    singleReserve !== undefined
+      ? // i18n-exempt: served to the first mate's model
+        `held at your first mate's ${singleReserve}% reserve`
+      : allReserved
+        ? // i18n-exempt: served to the first mate's model
+          "held for your first mate's reserve"
+        : "spent";
+  // i18n-exempt: served to the first mate's model
+  return `${facts.who}'s ${providerNames(spent)} allowance for ${levelName(facts.bucket)} tasks is ${status}${resets}.${budgets}${reserves} ${room}`;
 }
 
 /** The typed failure for a start whose route a spent allowance left empty, or undefined for any other cause. */
@@ -737,6 +762,15 @@ export function spentStartCard(
             m.cardSpentStartBudget({
               provider: catalogEntry(id)?.name ?? spent.names?.[id] ?? id,
               spent: budgetSpentWords(budget),
+            }),
+          )}</p>`,
+      ),
+      ...Object.entries(spent.reserves ?? {}).map(
+        ([id, percent]) =>
+          `<p>${escapeHtml(
+            m.cardSpentStartReserve({
+              provider: catalogEntry(id)?.name ?? spent.names?.[id] ?? id,
+              percent: formatNumber(percent),
             }),
           )}</p>`,
       ),

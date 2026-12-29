@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountReserveSchema } from "../accountReserve";
 import { ACCOUNT_LABEL_MAX, accountViewSchema } from "../accounts";
 import { useOnSchema } from "../accountUseOn";
 import {
@@ -309,6 +310,16 @@ export const signInChannels = {
     surface: "core",
     reach: "views",
     request: z.tuple([z.string().min(1).max(256), accountBudgetSchema.nullable()]),
+    response: okSchema,
+  },
+  // An account's reserve for the first mate (#1167): an integer percentage
+  // (1..99) on one of the first mate's computer's own metered accounts, or null
+  // to clear it.
+  "inf:accounts:crew-reserve": {
+    effect: "change",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([z.string().min(1).max(256), accountReserveSchema.nullable()]),
     response: okSchema,
   },
   // Check now in the reader's sheet: runs the command once on the computer

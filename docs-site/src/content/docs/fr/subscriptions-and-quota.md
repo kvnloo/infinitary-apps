@@ -468,3 +468,13 @@ Près de la limite propre d’un modèle, une conversation résume un peu avant 
 Un nombre plus bas coûte moins ; un nombre plus haut garde une plus grande part de la conversation en entier.
 Quand le nombre choisi laisse un modèle dépasser un seuil où ses requêtes coûtent plus cher, la ligne nomme ce modèle et ce seuil.
 Une conversation déjà ouverte suit un changement à son message suivant, sur vos autres ordinateurs aussi ; une conversation avec Claude le suit à son prochain démarrage.
+
+## Réserver du quota pour votre second {#reserve-allowance-for-your-first-mate}
+
+Pour arrêter le travail de l'équipage avant qu'il n'épuise le compte utilisé par votre second, ouvrez le menu de ce compte dans **Réglages → Intelligence** et choisissez **Réserver pour le second**.
+Saisissez la part de quota restant à conserver (de 1 à 99 %), puis cliquez sur **Enregistrer**.
+Laissez ce réglage vide pour ne rien changer.
+
+Dès qu'une fenêtre active de quota descend au niveau de la réserve ou en dessous, Infinitary cesse d'envoyer le travail de l'équipage sur ce compte et le dirige vers d'autres comptes ou modèles disponibles, tandis que votre second continue d'utiliser la part réservée.
+Si aucun autre modèle ne peut prendre la tâche, elle se met en pause en indiquant qu'elle est retenue pour la réserve de votre second ainsi que l'heure de réinitialisation.
+Le travail de l'équipage reprend tout seul après la réinitialisation, ou immédiatement si vous baissez ou retirez la réserve.

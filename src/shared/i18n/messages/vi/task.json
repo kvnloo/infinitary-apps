@@ -189,6 +189,7 @@
   "taskPosturePutOffDate": "Đã hoãn đến thời điểm định sẵn",
   "taskPosturePutOffEvent": "Đã hoãn cho đến khi có sự kiện từ {source}",
   "taskPosturePutOffWord": "Đã hoãn cho đến khi có lời bạn",
+  "taskPostureReserve": "Giữ cho phó thuyền trưởng",
   "taskPostureReview": "Đang chờ {who} rà soát",
   "taskPostureReviewUnnamed": "Đang chờ một lượt rà soát bắt buộc",
   "taskPostureSettlement": "Đang hoàn tất tác vụ",

@@ -274,6 +274,7 @@
   "taskPosturePutOffDate": "مؤجَّلة حتى وقت محدد",
   "taskPosturePutOffEvent": "مؤجَّلة حتى حدث من {source}",
   "taskPosturePutOffWord": "مؤجَّلة حتى تقول كلمتك",
+  "taskPostureReserve": "محفوظ للمساعد الأول",
   "taskPostureReview": "بانتظار مراجعة {who}",
   "taskPostureReviewUnnamed": "بانتظار مراجعة مطلوبة",
   "taskPostureSettlement": "جارٍ إنهاء المهمة",

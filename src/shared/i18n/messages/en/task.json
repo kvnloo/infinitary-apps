@@ -206,6 +206,7 @@
   "taskPosturePutOffDate": "Put off until a set time",
   "taskPosturePutOffEvent": "Put off until an event from {source}",
   "taskPosturePutOffWord": "Put off until your word",
+  "taskPostureReserve": "Held for first mate",
   "taskPostureReview": "Waiting for review from {who}",
   "taskPostureReviewUnnamed": "Waiting for a required review",
   "taskPostureSettlement": "Finishing the task",

@@ -148,6 +148,8 @@ export type OutageFacts =
        * names it, when that and not usage credits is what is spent.
        */
       limit?: string;
+      /** Percentage of remaining allowance kept for the first mate (#1167). */
+      reservePercent?: number;
       /**
        * The open tasks on the account, or on the held model, that wait; for
        * a spent allowance each with the move it can make.
@@ -426,9 +428,22 @@ export function heldModelOf(key: string): { accountId: string; model: string } |
   return split > 0 ? { accountId: key.slice(0, split), model: key.slice(split + 1) } : undefined;
 }
 
+/** Key a first-mate reserve hold goes out once under (never collides with account ids or `modelHoldKey`). */
+export function reserveHoldKey(accountId: string, model?: string): string {
+  return `${accountId}~${model ?? ""}`;
+}
+
+/** The account (and optional model) a `reserveHoldKey` names; undefined otherwise. */
+export function heldReserveOf(key: string): { accountId: string; model?: string } | undefined {
+  const split = key.indexOf("~");
+  if (split <= 0) return undefined;
+  const model = key.slice(split + 1);
+  return { accountId: key.slice(0, split), ...(model ? { model } : {}) };
+}
+
 export function providerCutOffWake(
   account: { id: string; provider: string; model?: string; limit?: string },
-  cutOff: { class: CutOffClass; since: number; resetsAt?: number },
+  cutOff: { class: CutOffClass; since: number; resetsAt?: number; reservePercent?: number },
   tasks: readonly WakeTask[],
   options: {
     /** Whether a task moves by itself to another account: named as moving, not waiting. */
@@ -454,6 +469,7 @@ export function providerCutOffWake(
         : {}),
       ...(account.model ? { model: account.model } : {}),
       ...(account.model && account.limit !== undefined ? { limit: account.limit } : {}),
+      ...(cutOff.reservePercent !== undefined ? { reservePercent: cutOff.reservePercent } : {}),
       tasks: tasks
         .filter((task) => !moves(task))
         .map((task) => ({ id: task.id, title: task.title, ...spentMoves?.get(task.id) })),
@@ -462,14 +478,18 @@ export function providerCutOffWake(
         : {}),
     },
     once: cutOffOnce(
-      account.model ? modelHoldKey(account.id, account.model) : account.id,
+      cutOff.reservePercent !== undefined
+        ? reserveHoldKey(account.id, account.model)
+        : account.model
+          ? modelHoldKey(account.id, account.model)
+          : account.id,
       cutOff.since,
     ),
   };
 }
 
 export function providerBackWake(
-  account: { id: string; provider: string; model?: string },
+  account: { id: string; provider: string; model?: string; reserve?: true },
   since: number,
   tasks: readonly WakeTask[],
 ): TypedWake {
@@ -482,7 +502,11 @@ export function providerBackWake(
       tasks: tasks.map((task) => ({ id: task.id, title: task.title })),
     },
     once: providerBackOnce(
-      account.model ? modelHoldKey(account.id, account.model) : account.id,
+      account.reserve
+        ? reserveHoldKey(account.id, account.model)
+        : account.model
+          ? modelHoldKey(account.id, account.model)
+          : account.id,
       since,
     ),
   };
@@ -539,8 +563,11 @@ function pausedWays(cutOff: CutOffClass): string {
 type CutOffFacts = Extract<WakeFacts, { kind: "provider-cut-off" }>;
 
 export function cutOffOpening(
-  facts: Pick<CutOffFacts, "class" | "provider" | "model" | "limit">,
+  facts: Pick<CutOffFacts, "class" | "provider" | "model" | "limit" | "reservePercent">,
 ): string {
+  if (facts.reservePercent !== undefined)
+    // i18n-exempt: served to the first mate, never shown to a person
+    return `${facts.provider} reached your first mate's ${facts.reservePercent}% reserve${facts.model ? ` for ${facts.model}` : ""}, so the crewmates on it are paused while the first mate keeps going`;
   if (facts.model && facts.limit !== undefined)
     // i18n-exempt: served to the first mate, never shown to a person
     return `${facts.provider}'s own limit for its ${facts.limit} group, which ${facts.model} is in, is used up, so the crewmates on that group's models are paused while its other models serve`;
@@ -562,7 +589,10 @@ function backAgain(provider: string, model: string): string {
   return `${provider} serves ${model} again`;
 }
 
-function cutOffCause(facts: Pick<CutOffFacts, "class" | "provider">): string {
+function cutOffCause(facts: Pick<CutOffFacts, "class" | "provider" | "reservePercent">): string {
+  if (facts.reservePercent !== undefined)
+    // i18n-exempt: served to the first mate, never shown to a person
+    return `${facts.provider} reached your first mate's ${facts.reservePercent}% reserve`;
   switch (facts.class) {
     case "refused":
       return `${facts.provider} is refusing this sign-in`;

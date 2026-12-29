@@ -240,6 +240,7 @@
   "taskPosturePutOffDate": "Odroczone do ustalonego czasu",
   "taskPosturePutOffEvent": "Odroczone do zdarzenia ze źródła {source}",
   "taskPosturePutOffWord": "Odroczone, aż dasz znać",
+  "taskPostureReserve": "Zarezerwowane dla pierwszego oficera",
   "taskPostureReview": "Czeka na recenzję: {who}",
   "taskPostureReviewUnnamed": "Czeka na wymaganą recenzję",
   "taskPostureSettlement": "Kończenie zadania",

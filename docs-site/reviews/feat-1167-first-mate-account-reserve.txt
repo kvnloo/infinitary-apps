@@ -1,0 +1,11 @@
+reviewed ar/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed de/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed es/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed fr/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed ja/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed ko/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed pt-br/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed ru/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed vi/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed zh-hans/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945
+reviewed zh-hant/subscriptions-and-quota.md #reserve-allowance-for-your-first-mate read=c900ead2fb34ffcb lines=a486433d,d98fff43,b1cebf5b,00bdc5fb,6045aa82,53d3ac16,398c5945

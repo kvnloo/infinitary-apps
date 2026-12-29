@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountReserveSchema } from "./accountReserve";
 import { CUT_OFF_CLASSES } from "./authFailure";
 
 /**
@@ -14,6 +15,8 @@ export const accountHoldSchema = z.object({
   resetsAt: z.number().optional(),
   /** The model held for usage credits while the plan has room (`docs/quota.md`, "A hold on one model"). */
   model: z.string().min(1).optional(),
+  /** Crew work paused to keep this percentage of the account's allowance for the first mate (#1167). */
+  reservePercent: accountReserveSchema.optional(),
   /**
    * Where the account is, for a task on a computer that runs work, which
    * runs on that computer's own sign-in ("on Mac mini", "as Builder");

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountReserveSchema } from "./accountReserve";
 import type { AccountView } from "./accounts";
 import type { ActionLine } from "./actions";
 import { type AccountBudget, accountBudgetSchema } from "./budget";
@@ -35,6 +36,33 @@ export const budgetLines = {
       return budget
         ? `account ${v.accountId} budget ${formatUsd(budget.usd)} per ${budget.period}`
         : `account ${v.accountId} budget removed`;
+    },
+  },
+  "account-crew-reserve": {
+    area: "intelligence",
+    tier: "asked",
+    change: "inf:accounts:crew-reserve",
+    current: "inf:accounts:list",
+    value: z.strictObject({
+      accountId: z.string().min(1),
+      reservePercent: accountReserveSchema.nullable(),
+    }),
+    // i18n-exempt: served to the first mate, a model, never shown
+    line: "Set an account's reserve for the first mate when asked: an integer percentage (1 to 99) of remaining allowance to keep for the first mate, or null to clear it. Only the home computer's own accounts with a percentage allowance take one. Once remaining allowance drops to or below the reserve, crew work stops using that account until the limiting window resets, while the first mate continues unaffected.",
+    toRequest: (v) => [v.accountId, v.reservePercent],
+    readValue: (c) => ({
+      accounts: (c as AccountView[]).map((a) => ({
+        id: a.id,
+        provider: a.providerId,
+        crewReservePercent: a.crewReservePercent ?? null,
+      })),
+    }),
+    done: (v) => {
+      const pct = v.reservePercent as number | null;
+      // i18n-exempt: served to the first mate, a model, never shown
+      return pct !== null
+        ? `account ${v.accountId} reserve for first mate set to ${pct}%`
+        : `account ${v.accountId} reserve for first mate removed`;
     },
   },
 } as const satisfies Record<string, ActionLine>;

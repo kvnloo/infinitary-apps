@@ -32,6 +32,7 @@ import { BudgetLine, BudgetSheet, budgetItem, useBudgetSheet } from "./BudgetShe
 import type { ModelCheckLine } from "./modelChecks";
 import { OneActiveStop } from "./OneActiveStop";
 import { type OneActiveSeat, oneActiveCaption, railUnder, saysNotActive } from "./oneActiveGroup";
+import { ReserveSheet, ReserveTag, reserveItem, useReserveSheet } from "./ReserveSheet";
 import { CREDITS_SITE, CREW_PREFERRED_MARK, SUBSCRIPTIONS_WORDS } from "./subscriptionsWords";
 
 /**
@@ -281,6 +282,7 @@ export function AccountRow({
   onAnswerUseOn,
   reader,
   budget,
+  reserve,
   off = {},
   arrived = false,
   place,
@@ -351,6 +353,8 @@ export function AccountRow({
    * removes it with null: absent where the row offers none.
    */
   budget?: (budget: AccountBudget | null) => Promise<unknown>;
+  /** Saves (1..99) or clears (null) the first-mate allowance reserve (#1167). */
+  reserve?: (percent: number | null) => Promise<unknown>;
   /**
    * Why an item is dim while the computer the account is on cannot take it
    * yet, saying so in its place: its sign-in, its own settings (Prefer,
@@ -387,6 +391,7 @@ export function AccountRow({
   );
   const readerFill = useReaderSheet((state) => state.fill);
   const budgetOpen = useBudgetSheet((state) => state.open === account.id);
+  const reserveOpen = useReserveSheet((state) => state.open === account.id);
   // On a computer that runs work, its terminal is not the person's: a row
   // there names that computer's sign-in instead (below).
   const view = groupRowView(account, quotaRow, Date.now(), place !== undefined);
@@ -438,6 +443,7 @@ export function AccountRow({
     [
       reader ? readerItem(account.id, off.reader) : null,
       budget ? budgetItem(account.id, account.budget) : null,
+      reserve ? reserveItem(account.id, account.crewReservePercent) : null,
       onUseSavedReset ? savedResetItem(quotaRow, onUseSavedReset, off.savedReset) : null,
       onSignInAnother
         ? {
@@ -594,6 +600,7 @@ export function AccountRow({
                     </AccountMark>
                   )}
                   {useOn && <UseOnTag useOn={account.useOn} projects={useOn.projects} />}
+                  {reserve && <ReserveTag percent={account.crewReservePercent} />}
                 </span>
                 <span className="fm-subs-sub">{view.sub}</span>
                 {seat?.place === "first" && (
@@ -760,6 +767,11 @@ export function AccountRow({
       {budgetOpen && budget && (
         <div className="fm-subs-panel" data-one-active-line={railUnder(seat)}>
           <BudgetSheet account={account} save={budget} />
+        </div>
+      )}
+      {reserveOpen && reserve && (
+        <div className="fm-subs-panel" data-one-active-line={railUnder(seat)}>
+          <ReserveSheet account={account} save={reserve} />
         </div>
       )}
     </>

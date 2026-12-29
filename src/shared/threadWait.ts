@@ -1,4 +1,5 @@
 import { type Card, cardAnswerer } from "./cards";
+import { formatNumber } from "./i18n/format";
 import * as m from "./i18n/messages.generated.ts";
 import { formatResetText } from "./quota";
 import type { AccountHold, WorkPosture } from "./workPosture";
@@ -115,6 +116,22 @@ function heldWords(hold: AccountHold | undefined, who: string, now: number): str
   const there = hold.where ? ` ${hold.where}` : "";
   switch (hold.class) {
     case "no_headroom": {
+      if (hold.reservePercent !== undefined) {
+        const reset = hold.resetsAt !== undefined ? formatResetText(hold.resetsAt, now) : undefined;
+        const line = reset
+          ? m.cardThreadWaitReserveReset({
+              provider,
+              percent: formatNumber(hold.reservePercent),
+              reset,
+              who,
+            })
+          : m.cardThreadWaitReserve({
+              provider,
+              percent: formatNumber(hold.reservePercent),
+              who,
+            });
+        return `${line} ${SOONER}`;
+      }
       if (hold.model) return `${m.cardThreadWaitModelCredits({ provider, who })} ${SOONER}`;
       const reset = hold.resetsAt !== undefined ? formatResetText(hold.resetsAt, now) : undefined;
       return reset

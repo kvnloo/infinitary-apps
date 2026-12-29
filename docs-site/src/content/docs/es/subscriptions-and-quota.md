@@ -468,3 +468,13 @@ Cerca del límite propio de un modelo, una conversación resume un poco antes de
 Un número más bajo cuesta menos; uno más alto conserva completa una parte mayor de la conversación.
 Cuando el número que eliges deja que un modelo pase de un punto en el que sus solicitudes cuestan más, la fila nombra ese modelo y ese punto.
 Una conversación ya abierta sigue un cambio en su siguiente mensaje, también en tus otras computadoras; una conversación con Claude lo sigue cuando vuelve a empezar.
+
+## Reservar cuota para tu primer oficial {#reserve-allowance-for-your-first-mate}
+
+Para detener el trabajo de la tripulación antes de agotar la cuenta que usa tu primer oficial, abre el menú de esa cuenta en **Ajustes → Inteligencia** y elige **Reserva para el primer oficial**.
+Introduce el porcentaje de cuota restante que quieres conservar (de 1 a 99 %) y pulsa **Guardar**.
+Déjalo sin configurar para que nada cambie.
+
+Cuando una ventana activa de cuota baja hasta la reserva o por debajo, Infinitary deja de enviar trabajo de la tripulación a esa cuenta y lo desvía a otras cuentas o modelos disponibles, mientras tu primer oficial sigue usando la parte reservada.
+Si ningún otro modelo puede tomar la tarea, esta se pausa e indica que está retenida por la reserva de tu primer oficial junto con cuándo se reinicia la cuota.
+El trabajo de la tripulación se reanuda solo tras el reinicio, o al instante si reduces o quitas la reserva.

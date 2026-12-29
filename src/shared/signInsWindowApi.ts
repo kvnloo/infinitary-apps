@@ -135,6 +135,8 @@ export type SignInsApi = {
      * spending budget").
      */
     setBudget: (accountId: string, budget: AccountBudget | null) => Promise<{ ok: true }>;
+    /** Saves (1..99) or clears (null) the allowance percentage kept for the first mate (#1167). */
+    setCrewReserve: (accountId: string, percent: number | null) => Promise<{ ok: true }>;
     /** Check now: runs a reader once on the computer the account is on, saving nothing. */
     checkAllowanceReader: (command: string, deviceId?: string) => Promise<AllowanceReaderCheck>;
     /**

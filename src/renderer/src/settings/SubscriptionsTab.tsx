@@ -709,6 +709,10 @@ export function SubscriptionsTab() {
         .then(() => accountsSave.refresh()),
     saveBudget: (account, budget) =>
       window.infinitary.accounts.setBudget(account.id, budget).then(() => accountsSave.refresh()),
+    saveCrewReserve: (account, percent) =>
+      window.infinitary.accounts
+        .setCrewReserve(account.id, percent)
+        .then(() => accountsSave.refresh()),
     enterprise: (flow) => {
       const provider = providerOf(flow.providerId);
       if (!provider || flow.ended || accountOf(flow.accountId)) return undefined;

@@ -1,3 +1,4 @@
+import { takesCrewReserve } from "@shared/accountReserve";
 import type { AccountView } from "@shared/accounts";
 import type { AllowanceReaderCheck } from "@shared/allowanceReader";
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
@@ -78,6 +79,8 @@ export type AccountActions = {
    * accounts only, so absent on a computer that runs work.
    */
   saveBudget?: (account: AccountView, budget: AccountBudget | null) => Promise<unknown>;
+  /** Saves or clears a first-mate reserve on one of the first mate's computer's own accounts (#1167). */
+  saveCrewReserve?: (account: AccountView, percent: number | null) => Promise<unknown>;
   /** The Use GitHub Enterprise row of a new Copilot account's code step, where it offers one. */
   enterprise?: (flow: SignInView) => EnterpriseChoice | undefined;
 };
@@ -405,6 +408,14 @@ export function AccountGroup({
                 ? {
                     budget: (budget: AccountBudget | null) =>
                       actions.saveBudget?.(account, budget) ?? Promise.resolve(),
+                  }
+                : {})}
+              {...(actions.saveCrewReserve &&
+              !place &&
+              takesCrewReserve(account.providerId, account.allowanceReader)
+                ? {
+                    reserve: (percent: number | null) =>
+                      actions.saveCrewReserve?.(account, percent) ?? Promise.resolve(),
                   }
                 : {})}
               off={more.keepGoingOff ? { ...off, keepGoing: more.keepGoingOff } : off}

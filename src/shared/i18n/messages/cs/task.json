@@ -240,6 +240,7 @@
   "taskPosturePutOffDate": "Odloženo do určeného času",
   "taskPosturePutOffEvent": "Odloženo do události ze služby {source}",
   "taskPosturePutOffWord": "Odloženo, dokud neřeknete",
+  "taskPostureReserve": "Vyhrazeno pro prvního důstojníka",
   "taskPostureReview": "Čeká na posouzení: {who}",
   "taskPostureReviewUnnamed": "Čeká na povinné posouzení",
   "taskPostureSettlement": "Dokončuje se úkol",

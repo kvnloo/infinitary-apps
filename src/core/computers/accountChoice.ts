@@ -112,6 +112,7 @@ export function reportedAccountPool(
         .map((hold) => hold.model),
     markSelected: (accountId) => marks.mark(accountKeyOn(deviceId, accountId)),
     limitedToSync: (accountId) => row(accountId)?.useOn,
+    crewReserve: (accountId) => row(accountId)?.crewReservePercent,
     quota: { latest: () => readingNow(facts()?.quota, now()) },
     accountModels: () => {
       // A computer too old to list what it serves lists nothing: every

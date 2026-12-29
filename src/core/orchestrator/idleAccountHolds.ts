@@ -5,10 +5,12 @@ import {
   CUT_OFF_ONCE_PREFIX,
   cutOffOnce,
   heldModelOf,
+  heldReserveOf,
   modelHoldKey,
   providerBackOnce,
   providerBackWake,
   providerCutOffWake,
+  reserveHoldKey,
   type SpentMove,
 } from "./outageWakes";
 import type { IdleRule } from "./reportSort";
@@ -45,6 +47,14 @@ export type AccountServeability = {
   known?(accountId: string): boolean;
   /** Whether a task on the cut-off account moves by itself to another (`claudeRunOutTarget`). */
   movesByItself?(taskId: string, accountId: string): boolean;
+  /**
+   * Crew work on this account is held back because remaining allowance is at
+   * or below the configured reserve for the first mate (#1167).
+   */
+  crewReserved?(
+    accountId: string,
+    model?: string,
+  ): { resetsAt?: number; reservePercent: number } | undefined;
 };
 
 /**
@@ -86,6 +96,8 @@ export class AccountHolds {
   private readonly spentMoves = new Map<string, Map<string, SpentMove>>();
   /** Once-names whose tasks' moves are being read now. */
   private readonly reading = new Set<string>();
+  /** Episode start minted while an async reserve wake is waiting on `movesRead`. */
+  private readonly pendingReserveSince = new Map<string, number>();
 
   constructor(private readonly host: AccountHoldsHost) {}
 
@@ -114,6 +126,7 @@ export class AccountHolds {
           resetsAt?: number;
           model?: string;
           limit?: string;
+          reservePercent?: number;
         };
       }
     | undefined {
@@ -123,18 +136,34 @@ export class AccountHolds {
     if (cutOff) return { account, cutOff };
     const model = this.modelOf(record.id);
     const held = model ? this.host.serveability?.modelHeld?.(account, model) : undefined;
-    return held
-      ? {
-          account,
-          cutOff: {
-            class: "no_headroom",
-            since: held.since,
-            resetsAt: held.resetsAt,
-            model,
-            ...(held.limit !== undefined ? { limit: held.limit } : {}),
-          },
-        }
-      : undefined;
+    if (held) {
+      return {
+        account,
+        cutOff: {
+          class: "no_headroom",
+          since: held.since,
+          resetsAt: held.resetsAt,
+          model,
+          ...(held.limit !== undefined ? { limit: held.limit } : {}),
+        },
+      };
+    }
+    const reserved = this.host.serveability?.crewReserved?.(account, model);
+    if (!reserved) return undefined;
+    const scopeModel = this.host.serveability?.crewReserved?.(account) ? undefined : model;
+    const since = this.reserveEpisodeSince(
+      reserveHoldKey(account, scopeModel),
+      this.cutOffsHeard(),
+    );
+    return {
+      account,
+      cutOff: {
+        class: "no_headroom",
+        since,
+        ...(reserved.resetsAt !== undefined ? { resetsAt: reserved.resetsAt } : {}),
+        reservePercent: reserved.reservePercent,
+      },
+    };
   }
 
   /** The model id a task's turns are routed to, without its provider. */
@@ -178,6 +207,7 @@ export class AccountHolds {
       const cutOff = serveability.cutOff(accountId);
       if (!cutOff) {
         this.checkModelHolds(accountId, tasks);
+        this.checkReserveHolds(accountId, tasks);
         continue;
       }
       const once = cutOffOnce(accountId, cutOff.since);
@@ -203,22 +233,30 @@ export class AccountHolds {
     for (const [key, since] of this.cutOffsHeard()) {
       if (this.host.inbox.woken(ACCOUNT_WAKE_REF, providerBackOnce(key, since))) continue;
       const heldModel = heldModelOf(key);
-      const accountId = heldModel?.accountId ?? key;
+      const heldReserve = heldModel ? undefined : heldReserveOf(key);
+      const accountId = heldModel?.accountId ?? heldReserve?.accountId ?? key;
       // Not known yet - a computer that has not said - is not over.
       if (serveability.known?.(accountId) === false) continue;
       // Back means the cut-off ended: the one predicate. A failure after it
       // speaks for itself.
       if (serveability.cutOff(accountId)) continue;
       if (heldModel && serveability.modelHeld?.(accountId, heldModel.model)) continue;
-      const tasks = (open.get(accountId) ?? []).filter(
-        (task) => !heldModel || this.modelOf(task.id) === heldModel.model,
-      );
+      if (heldReserve && serveability.crewReserved?.(accountId, heldReserve.model)) continue;
+      if (heldReserve) this.pendingReserveSince.delete(key);
+      const tasks = (open.get(accountId) ?? []).filter((task) => {
+        if (heldModel) return this.modelOf(task.id) === heldModel.model;
+        if (heldReserve?.model) return this.modelOf(task.id) === heldReserve.model;
+        return true;
+      });
       const goingOn = tasks.filter((task) => this.host.inbox.holds.endOutage(task.id));
       const wake = providerBackWake(
         {
           id: accountId,
           provider: serveability.providerName(accountId),
           ...(heldModel ? { model: heldModel.model } : {}),
+          ...(heldReserve
+            ? { reserve: true as const, ...(heldReserve.model ? { model: heldReserve.model } : {}) }
+            : {}),
         },
         since,
         goingOn,
@@ -287,6 +325,94 @@ export class AccountHolds {
    * they stand then. A move that could not be read is named as none. Every
    * other cut-off, and a host that plans no move, waits for nothing.
    */
+  /** Crewmates paused because remaining allowance hit their account's first-mate reserve (#1167). */
+  /**
+   * Stable episode start for a reserve hold key: reuses the persisted open
+   * episode in `inbox` (`cut-off:<key>:<since>` with no matching `provider-back`),
+   * otherwise mints a strictly newer timestamp than any finished episode so
+   * Codex reset-time jitter, restarts, same-window re-entry, and undated resets
+   * each wake and auto-resume cleanly once per episode.
+   */
+  private reserveEpisodeSince(holdKey: string, heard: ReadonlyMap<string, number>): number {
+    const prior = heard.get(holdKey);
+    if (
+      prior !== undefined &&
+      !this.host.inbox.woken(ACCOUNT_WAKE_REF, providerBackOnce(holdKey, prior))
+    ) {
+      return prior;
+    }
+    return (
+      this.pendingReserveSince.get(holdKey) ??
+      Math.max(this.host.now(), prior !== undefined ? prior + 1 : 0)
+    );
+  }
+
+  private checkReserveHolds(accountId: string, tasks: readonly WakeTask[]): void {
+    const serveability = this.host.serveability;
+    if (!serveability?.crewReserved) return;
+    const byModel = new Map<string | undefined, WakeTask[]>();
+    for (const task of tasks) {
+      const model = this.modelOf(task.id);
+      if (model && serveability.modelHeld?.(accountId, model)) continue;
+      const reserved = serveability.crewReserved(accountId, model);
+      if (!reserved) continue;
+      const key = serveability.crewReserved(accountId) ? undefined : model;
+      byModel.set(key, [...(byModel.get(key) ?? []), task]);
+    }
+    const heard = this.cutOffsHeard();
+    for (const key of this.pendingReserveSince.keys()) {
+      const parsed = heldReserveOf(key);
+      if (parsed?.accountId === accountId && !serveability.crewReserved(accountId, parsed.model)) {
+        this.pendingReserveSince.delete(key);
+      }
+    }
+    for (const [model, onScope] of byModel) {
+      const reserved = serveability.crewReserved(accountId, model);
+      if (!reserved) continue;
+      const holdKey = reserveHoldKey(accountId, model);
+      const prior = heard.get(holdKey);
+      if (
+        prior !== undefined &&
+        !this.host.inbox.woken(ACCOUNT_WAKE_REF, providerBackOnce(holdKey, prior))
+      ) {
+        this.pendingReserveSince.delete(holdKey);
+        continue;
+      }
+      const since = this.reserveEpisodeSince(holdKey, heard);
+      const once = cutOffOnce(holdKey, since);
+      if (this.host.inbox.woken(ACCOUNT_WAKE_REF, once)) {
+        this.pendingReserveSince.delete(holdKey);
+        continue;
+      }
+      this.pendingReserveSince.set(holdKey, since);
+      const spentMoves = this.movesRead(once, "no_headroom", onScope);
+      if (!spentMoves) continue;
+      this.pendingReserveSince.delete(holdKey);
+      const wake = providerCutOffWake(
+        {
+          id: accountId,
+          provider: serveability.providerName(accountId),
+          ...(model ? { model } : {}),
+        },
+        {
+          class: "no_headroom",
+          since,
+          ...(reserved.resetsAt !== undefined ? { resetsAt: reserved.resetsAt } : {}),
+          reservePercent: reserved.reservePercent,
+        },
+        onScope,
+        { spentMoves, now: this.host.now() },
+      );
+      this.recordAccountWake(
+        onScope,
+        wake,
+        // i18n-exempt: the decision ledger's reason, read by no person
+        `its account reached the ${reserved.reservePercent}% reserve for the first mate, so its lane holds with its guidance kept until the allowance resets; the first mate heard it once.`,
+        "provider-cut-off",
+      );
+    }
+  }
+
   private movesRead(
     once: string,
     cutOff: CutOffClass,

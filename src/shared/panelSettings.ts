@@ -156,6 +156,7 @@ export const PANEL_SETTINGS: Record<ActionName, PanelSetting> = {
   "account-use-on": { unreadable: "names" },
   "account-keep-going": { unreadable: "names" },
   "account-budget": { unreadable: "names" },
+  "account-crew-reserve": { unreadable: "names" },
   "account-disconnect": { unreadable: "names" },
   "account-use-reset": { unreadable: "names" },
   "account-use-saved-resets": { unreadable: "names" },

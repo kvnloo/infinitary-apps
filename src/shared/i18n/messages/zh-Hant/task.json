@@ -189,6 +189,7 @@
   "taskPosturePutOffDate": "已延後到設定的時間",
   "taskPosturePutOffEvent": "已延後到 {source} 傳來事件",
   "taskPosturePutOffWord": "已延後，等你發話",
+  "taskPostureReserve": "為大副保留",
   "taskPostureReview": "正在等待 {who} 審查",
   "taskPostureReviewUnnamed": "正在等待必要的審查",
   "taskPostureSettlement": "正在結束任務",

@@ -81,6 +81,12 @@ export type AccountCandidate = {
   charge?: ChargeFact;
   /** Use on (`src/shared/accountUseOn.ts`): the projects it may serve; absent is All projects. */
   useOn?: readonly string[];
+  /**
+   * Remaining allowance is at or below this configured first-mate reserve
+   * percentage (#1167): crew routing drops this candidate even when pinned or
+   * alone, while the first mate stays unaffected.
+   */
+  reservedForFirstmate?: number;
 };
 
 export type AccountSelectionInput = {
@@ -173,6 +179,9 @@ function statusOf(
   if (candidate.withheld) return `skipped: withheld (${candidate.withheld})`;
   // i18n-exempt: a record word the decision is searched by, never shown as is.
   if (leftOut(candidate, input.project)) return "skipped: not used on this project";
+  if (candidate.reservedForFirstmate !== undefined)
+    // i18n-exempt: a record word the decision is searched by, never shown as is.
+    return `skipped: held for first mate reserve (${candidate.reservedForFirstmate}%)`;
   if (isExhausted(candidate)) return "skipped: exhausted";
   if (candidate.accountId === input.protect?.accountId)
     return "skipped: reserved for the first mate";
@@ -217,6 +226,13 @@ function choose(input: AccountSelectionInput): Omit<AccountSelectionDecision, "c
       reasons.push(`skipped ${active.label}: its Use on leaves out this project`);
       return { reasons };
     }
+    if (active.reservedForFirstmate !== undefined) {
+      // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.
+      reasons.push(
+        `skipped ${active.label}: at or below its ${active.reservedForFirstmate}% reserve for the first mate (${Math.round(active.effectivePercentRemaining ?? 0)}% left)`,
+      );
+      return { reasons };
+    }
     if (isExhausted(active)) {
       // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.
       reasons.push(`skipped ${active.label}: exhausted`);
@@ -243,6 +259,13 @@ function choose(input: AccountSelectionInput): Omit<AccountSelectionDecision, "c
     if (leftOut(candidate, input.project)) {
       // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.
       reasons.push(`skipped ${candidate.label}: its Use on leaves out this project`);
+      continue;
+    }
+    if (candidate.reservedForFirstmate !== undefined) {
+      // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.
+      reasons.push(
+        `skipped ${candidate.label}: at or below its ${candidate.reservedForFirstmate}% reserve for the first mate (${Math.round(candidate.effectivePercentRemaining ?? 0)}% left)`,
+      );
       continue;
     }
     eligible.push(candidate);

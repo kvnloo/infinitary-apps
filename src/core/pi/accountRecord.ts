@@ -63,6 +63,8 @@ export type AccountRecord = {
    * existed.
    */
   useOn?: string[];
+  /** Optional integer percentage (1..99) of allowance kept for the first mate (#1167). */
+  crewReservePercent?: number;
   /**
    * The captain tried a spent allowance anyway (`tryPastSpent`): the
    * account goes by its provider's answers, not its allowance reading,

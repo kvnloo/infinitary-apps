@@ -189,6 +189,7 @@
   "taskPosturePutOffDate": "指定の時刻まで後回し",
   "taskPosturePutOffEvent": "{source} からのイベントまで後回し",
   "taskPosturePutOffWord": "あなたの指示まで後回し",
+  "taskPostureReserve": "一等航海士用に保留",
   "taskPostureReview": "{who} のレビュー待ち",
   "taskPostureReviewUnnamed": "必須のレビュー待ち",
   "taskPostureSettlement": "タスクを仕上げています",

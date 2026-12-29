@@ -35797,6 +35797,11 @@
                               "period"
                             ]
                           },
+                          "crewReservePercent": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 99
+                          },
                           "useSavedResets": {
                             "type": "boolean"
                           },
@@ -68371,6 +68376,11 @@
                 "period"
               ]
             },
+            "crewReservePercent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99
+            },
             "useSavedResets": {
               "type": "boolean"
             },
@@ -68602,6 +68612,11 @@
                   "usd",
                   "period"
                 ]
+              },
+              "crewReservePercent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99
               },
               "useSavedResets": {
                 "type": "boolean"
@@ -68839,6 +68854,11 @@
                   "usd",
                   "period"
                 ]
+              },
+              "crewReservePercent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99
               },
               "useSavedResets": {
                 "type": "boolean"
@@ -69204,6 +69224,47 @@
                   "usd",
                   "period"
                 ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        ],
+        "items": false,
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "inf:accounts:crew-reserve": {
+      "effect": "change",
+      "reach": "views",
+      "request": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99
               },
               {
                 "type": "null"
@@ -103807,6 +103868,11 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "reservePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
                         "where": {
                           "type": "string"
                         }
@@ -106616,6 +106682,11 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "reservePercent": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  },
                   "where": {
                     "type": "string"
                   }
@@ -109332,6 +109403,11 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "reservePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
                         "where": {
                           "type": "string"
                         }
@@ -112020,6 +112096,11 @@
                         "model": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "reservePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
                         },
                         "where": {
                           "type": "string"
@@ -125740,6 +125821,11 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "reservePercent": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
+                    },
                     "where": {
                       "type": "string"
                     }
@@ -128477,6 +128563,11 @@
                     "model": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "reservePercent": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
                     },
                     "where": {
                       "type": "string"
@@ -131217,6 +131308,11 @@
                         "model": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "reservePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
                         },
                         "where": {
                           "type": "string"
@@ -201409,6 +201505,11 @@
                                           "type": "string",
                                           "minLength": 1
                                         },
+                                        "reservePercent": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 99
+                                        },
                                         "where": {
                                           "type": "string"
                                         }
@@ -204509,6 +204610,11 @@
                         "usd",
                         "period"
                       ]
+                    },
+                    "crewReservePercent": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
                     },
                     "useSavedResets": {
                       "type": "boolean"
@@ -209191,6 +209297,11 @@
                       "model": {
                         "type": "string",
                         "minLength": 1
+                      },
+                      "reservePercent": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99
                       },
                       "where": {
                         "type": "string"
@@ -214016,6 +214127,11 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "reservePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
                         "where": {
                           "type": "string"
                         }
@@ -216775,6 +216891,11 @@
                         "model": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "reservePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
                         },
                         "where": {
                           "type": "string"
@@ -228766,6 +228887,11 @@
                               "period"
                             ]
                           },
+                          "crewReservePercent": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 99
+                          },
                           "useSavedResets": {
                             "type": "boolean"
                           },
@@ -231967,6 +232093,11 @@
                               "usd",
                               "period"
                             ]
+                          },
+                          "crewReservePercent": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 99
                           },
                           "useSavedResets": {
                             "type": "boolean"
@@ -238546,6 +238677,11 @@
                       "usd",
                       "period"
                     ]
+                  },
+                  "crewReservePercent": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
                   },
                   "useSavedResets": {
                     "type": "boolean"

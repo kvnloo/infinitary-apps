@@ -223,6 +223,7 @@
   "taskPosturePutOffDate": "Reporté à une heure fixée",
   "taskPosturePutOffEvent": "Reporté jusqu'à un événement de {source}",
   "taskPosturePutOffWord": "Reporté jusqu'à votre signal",
+  "taskPostureReserve": "Réservé au second",
   "taskPostureReview": "Attend la revue de {who}",
   "taskPostureReviewUnnamed": "Attend une revue requise",
   "taskPostureSettlement": "Finalisation de la tâche",

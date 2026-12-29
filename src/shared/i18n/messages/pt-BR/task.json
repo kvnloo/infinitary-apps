@@ -223,6 +223,7 @@
   "taskPosturePutOffDate": "Adiado até um horário definido",
   "taskPosturePutOffEvent": "Adiado até um evento de {source}",
   "taskPosturePutOffWord": "Adiado até você dizer",
+  "taskPostureReserve": "Reservado para o imediato",
   "taskPostureReview": "Aguardando a revisão de {who}",
   "taskPostureReviewUnnamed": "Aguardando uma revisão obrigatória",
   "taskPostureSettlement": "Encerrando a tarefa",

@@ -64,5 +64,15 @@ export function accountTrail(
       step: { target, from: account?.keepGoingOnCredits === true, to: args[1] === true },
     };
   }
+  if (name === "account-crew-reserve") {
+    return {
+      value: { accountId: value.accountId, reservePercent: args[1] },
+      step: {
+        target,
+        from: account?.crewReservePercent ?? null,
+        to: (args[1] as number | null) ?? null,
+      },
+    };
+  }
   return { value };
 }

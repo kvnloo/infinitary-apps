@@ -49,6 +49,11 @@ export type SpentAllowance = {
    * what its reading is (docs/quota.md, "A spending budget").
    */
   budgets?: Record<string, QuotaBudget>;
+  /**
+   * A provider held back by a first-mate reserve percentage (#1167), by Pi
+   * provider id, when its allowance is still above 0% yet at or below the reserve.
+   */
+  reserves?: Record<string, number>;
   /** When the first of those allowances resets, epoch ms, when a reading says. */
   resetsAt?: number;
   /** Models served where the task runs whose allowance is not spent, by their Pi key and label. */
@@ -73,6 +78,7 @@ export function spentAllowanceOf(
   available: readonly PiModelRef[],
   readings: readonly QuotaProviderView[] = [],
   offer?: RoomOffer,
+  reservedProviders?: Readonly<Record<string, number>>,
 ): SpentAllowance | undefined {
   if (!spentAt || spentAt.length === 0) return undefined;
   const spent = new Set(spentAt);
@@ -102,10 +108,18 @@ export function spentAllowanceOf(
     if (reading.budget && reading.budget.spent >= reading.budget.usd && !budgets[provider])
       budgets[provider] = reading.budget;
   }
+  const reserves: Record<string, number> = {};
+  if (reservedProviders) {
+    for (const provider of spent) {
+      const pct = reservedProviders[provider];
+      if (pct !== undefined) reserves[provider] = pct;
+    }
+  }
   return {
     providers: [...spent],
     ...(Object.keys(names).length > 0 ? { names } : {}),
     ...(Object.keys(budgets).length > 0 ? { budgets } : {}),
+    ...(Object.keys(reserves).length > 0 ? { reserves } : {}),
     ...(resetsAt !== undefined ? { resetsAt } : {}),
     room: named(room, offer)
       .slice(0, ROOM_NAMED)

@@ -468,3 +468,13 @@ Perto do limite do próprio modelo, uma conversa resume um pouco antes do seu po
 Um número menor custa menos; um maior mantém mais da conversa inteira.
 Quando o número que você escolhe deixa um modelo passar de um ponto em que as solicitações dele custam mais, a linha nomeia esse modelo e esse ponto.
 Uma conversa já aberta segue uma mudança na próxima mensagem, também nos seus outros computadores; uma conversa com o Claude segue quando começa de novo.
+
+## Reservar cota para o seu imediato {#reserve-allowance-for-your-first-mate}
+
+Para interromper o trabalho da tripulação antes que ele esgote a conta usada pelo seu imediato, abra o menu dessa conta em **Ajustes → Inteligência** e escolha **Reservar para o imediato**.
+Informe a fatia restante da cota a manter (de 1 a 99%) e clique em **Salvar**.
+Deixe sem definir para que nada mude.
+
+Assim que uma janela ativa de cota atingir ou ficar abaixo da reserva, o Infinitary para de enviar trabalho da tripulação para essa conta e o redireciona para outras contas ou modelos disponíveis, enquanto seu imediato continua usando a parte reservada.
+Se nenhum outro modelo puder assumir a tarefa, ela pausa informando que está retida pela reserva do imediato e quando a cota reinicia.
+O trabalho da tripulação retoma sozinho após o reinício, ou na hora se você reduzir ou remover a reserva.

@@ -15,6 +15,7 @@ import { createModelCapabilityLookup } from "../pi/modelCapability";
 import type { PiAuthService } from "../pi/piAuth";
 import { piReasoningCapabilities } from "../pi/reasoning";
 import type { QuotaService } from "../quota/quotaService";
+import { reservedProvidersOf } from "../quota/reserve";
 import type { DecisionStore } from "../storage/decisionStore";
 import type { SettingsStore } from "../storage/settingsStore";
 import type { AccountSelector, AccountSelectorOptions } from "./accountRouter";
@@ -260,6 +261,8 @@ export function startHomeRouting(options: {
     availableModels,
     poolRead: () => vault.poolRead(),
     layHeld: (rows) => heldReadings(rows, vault.viewsNow(), ticker.now()),
+    reservedProviders: () =>
+      reservedProvidersOf(homeFacts.accounts, homeFacts.quota?.providers ?? [], ticker.now()),
     slots,
     capabilityFor,
     withheldModels: () =>

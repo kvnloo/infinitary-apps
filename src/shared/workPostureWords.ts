@@ -30,6 +30,8 @@ export function workPostureLabel(posture: WorkPosture): string {
   if (posture.reason === "checks" && posture.batch) return m.taskPostureBatchCheck();
   if (posture.atProvider) return atProviderWords(posture.atProvider);
   if (posture.crashHeld) return m.taskPostureCrashHeld();
+  if (posture.reason === "access" && posture.hold?.reservePercent !== undefined)
+    return m.taskPostureReserve();
   const reasons: Record<WorkPosture["reason"], () => string> = {
     // The status word itself, so the reading drops it as the same words.
     turn: m.taskStatusWordWorking,

@@ -1119,6 +1119,10 @@ export function createApi(ipc: BridgeIpc, electron: BridgeElectron): FirstmateAp
         readableRequest("inf:accounts:budget", () =>
           invoke("inf:accounts:budget", accountId, budget),
         ),
+      setCrewReserve: (accountId, percent) =>
+        readableRequest("inf:accounts:crew-reserve", () =>
+          invoke("inf:accounts:crew-reserve", accountId, percent),
+        ),
       checkAllowanceReader: (command, deviceId) =>
         readableRequest("inf:accounts:allowance-reader-check", () =>
           deviceId

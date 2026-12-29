@@ -189,6 +189,7 @@
   "taskPosturePutOffDate": "정한 시각까지 미룸",
   "taskPosturePutOffEvent": "{source}의 이벤트까지 미룸",
   "taskPosturePutOffWord": "선장님 말씀이 있을 때까지 미룸",
+  "taskPostureReserve": "일등항해사용 보류",
   "taskPostureReview": "{who}님의 검토 기다리는 중",
   "taskPostureReviewUnnamed": "필수 검토 기다리는 중",
   "taskPostureSettlement": "작업 마무리하는 중",

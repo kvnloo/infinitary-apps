@@ -9,6 +9,7 @@ import { withheldModelsOf } from "../computers/accountChoice";
 import { readingNow } from "../computers/accountFacts";
 import type { QuotaCatalogModel } from "../quota/auth";
 import { allowanceRowProviderOf, buildModelsCatalog } from "../quota/catalog";
+import { applyCrewReserveToRow, reservedProvidersOf } from "../quota/reserve";
 import type { RoutingPool } from "./router";
 
 /**
@@ -278,7 +279,9 @@ export function computerPool(
   const quota = readingNow(signIns?.quota, nowMs);
   const readings = heldReadings(
     quota?.providers ?? [],
-    serving.filter((account) => !choice.serves(account)),
+    serving.filter(
+      (account) => !choice.serves(account) || account.crewReservePercent !== undefined,
+    ),
     nowMs,
   );
   const catalog = buildModelsCatalog(
@@ -290,10 +293,16 @@ export function computerPool(
   const describedKeys = new Set(catalog.map((model) => servedModelKey(model)));
   const providers = [...accounts.keys()];
   const count = `${offered.length} ${offered.length === 1 ? "model" : "models"}`;
+  const reservedProviders = reservedProvidersOf(
+    signIns?.accounts ?? [],
+    quota?.providers ?? [],
+    nowMs,
+  );
   return {
     available: offered.map((model) => ({ provider: model.provider, id: model.id })),
     catalog,
     ...(quota ? { readings } : {}),
+    ...(Object.keys(reservedProviders).length > 0 ? { reservedProviders } : {}),
     accounts,
     place: who,
     note: `${who}'s own sign-ins (${providers.length > 0 ? providers.join(", ") : "none"}): ${count}`,
@@ -415,11 +424,14 @@ export function heldReadings(
   nowMs: number,
 ): QuotaProviderView[] {
   const holds = new Map<string, number | undefined>();
+  const reserves = new Map<string, number>();
   for (const account of held) {
     const cutOff = standingCutOff(account, nowMs);
     if (cutOff?.class === "no_headroom") holds.set(account.id, cutOff.resetsAt);
+    if (account.crewReservePercent !== undefined)
+      reserves.set(account.id, account.crewReservePercent);
   }
-  if (holds.size === 0) return [...readings];
+  if (holds.size === 0 && reserves.size === 0) return [...readings];
   const window = (resetsAt: number | undefined): QuotaWindowView => ({
     id: HELD_SPENT_WINDOW,
     label: HELD_SPENT_WINDOW,
@@ -427,7 +439,11 @@ export function heldReadings(
     ...(resetsAt !== undefined ? { resetsAtMs: resetsAt } : {}),
   });
   const laid = readings.map((row): QuotaProviderView => {
-    if (!row.accountId || !holds.has(row.accountId)) return row;
+    if (!row.accountId) return row;
+    if (!holds.has(row.accountId)) {
+      const reserve = reserves.get(row.accountId);
+      return reserve !== undefined ? applyCrewReserveToRow(row, reserve, nowMs).row : row;
+    }
     // A held account never serves, on credits or otherwise, until the hold
     // ends, as it never did while it was left out of the pool; a reading
     // that is stale or failed bounds nothing, so only the hold does.

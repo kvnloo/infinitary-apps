@@ -525,6 +525,15 @@ export function startHomeCrew({
     serveability: {
       cutOff: (accountId) => vault.cutOff(accountId),
       modelHeld: (accountId, model) => vault.modelHolds.held(accountId, model),
+      crewReserved: (key, model) => {
+        const { deviceId, accountId } = accountOnKey(key);
+        const hold = selectors.at(deviceId).crewReserved(accountId, model);
+        if (!hold) return undefined;
+        return {
+          ...(hold.resetsAt !== undefined ? { resetsAt: hold.resetsAt } : {}),
+          reservePercent: hold.reservePercent,
+        };
+      },
       providerName: (accountId) => {
         const providerId = vault.get(accountId)?.providerId;
         return (providerId && catalogEntry(providerId)?.name) || providerId || "the provider";

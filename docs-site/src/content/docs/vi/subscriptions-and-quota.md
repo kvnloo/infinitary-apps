@@ -468,3 +468,13 @@ Khi gần chạm giới hạn riêng của mô hình, cuộc trò chuyện tóm 
 Con số thấp hơn tốn ít chi phí hơn; con số cao hơn giữ được nhiều phần của cuộc trò chuyện ở dạng đầy đủ hơn.
 Khi con số bạn chọn để một mô hình chạy quá một ngưỡng mà ở đó yêu cầu của nó tốn nhiều chi phí hơn, hàng sẽ nêu tên mô hình đó và ngưỡng đó.
 Một cuộc trò chuyện đang mở sẽ áp dụng thay đổi ở tin nhắn tiếp theo, kể cả trên các máy tính khác của bạn; một cuộc trò chuyện với Claude áp dụng thay đổi khi nó bắt đầu lần tới.
+
+## Dự trữ hạn mức cho phó thuyền trưởng {#reserve-allowance-for-your-first-mate}
+
+Để dừng công việc của thủy thủ đoàn trước khi dùng hết tài khoản của phó thuyền trưởng, hãy mở menu của tài khoản đó trong **Cài đặt → Trí tuệ** và chọn **Dự trữ cho phó thuyền trưởng**.
+Nhập tỷ lệ hạn mức còn lại muốn giữ (từ 1 đến 99%) rồi nhấn **Lưu**.
+Để trống nếu không muốn thay đổi gì.
+
+Khi khung hạn mức đang hoạt động giảm xuống bằng hoặc thấp hơn mức dự trữ, Infinitary ngừng chuyển công việc của thủy thủ đoàn tới tài khoản đó và chuyển sang các tài khoản hoặc mô hình phù hợp khác, trong khi phó thuyền trưởng vẫn dùng tiếp phần dự trữ.
+Nếu không có mô hình nào khác nhận được tác vụ, tác vụ sẽ tạm dừng và cho biết đang được giữ lại cho mức dự trữ của phó thuyền trưởng kèm thời điểm đặt lại hạn mức.
+Công việc của thủy thủ đoàn tự tiếp tục sau khi đặt lại, hoặc ngay lập tức nếu bạn giảm hay bỏ mức dự trữ.

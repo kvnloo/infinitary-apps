@@ -8,6 +8,7 @@ import {
   heldReadingNote,
   spentScopes,
 } from "../quota/catalog";
+import { reservedScopes, reserveHoldOf } from "../quota/reserve";
 import type { DecisionStore } from "../storage/decisionStore";
 import { type AccountCandidate, isExhausted, selectAccount } from "./accountPolicy";
 import type { PlacedWorkData, PlacedWorkScores } from "./placedWork";
@@ -62,6 +63,8 @@ export type AccountPool = {
    * account's other models serve on.
    */
   heldModels?(accountId: string): readonly string[];
+  /** Optional percentage of allowance kept for the first mate (#1167). */
+  crewReserve?(accountId: string): number | undefined;
 };
 
 export type AccountSelectorOptions = {
@@ -146,9 +149,14 @@ export class AccountSelector {
           pool.withheldReason(account.id) ?? null,
           pool.limitedToSync?.(account.id) ?? null,
           pool.heldSpent?.(account.id) ?? null,
+          pool.crewReserve?.(account.id) ?? null,
           rows
             .filter((row) => row.accountId === account.id)
-            .map((row) => [row.provider, spentScopes(row, now)]),
+            .map((row) => [
+              row.provider,
+              spentScopes(row, now),
+              reservedScopes(row, pool.crewReserve?.(account.id), now),
+            ]),
         ]),
       this.options.accountModels?.() ?? null,
     ]);
@@ -450,9 +458,14 @@ export class AccountSelector {
     const project = this.projectOf(taskId);
     // An account that already failed to open the model is passed over.
     const candidatesBy = (heldModel: "spent" | "as-read") =>
-      this.candidatesFor(piProviderId, crew?.model, placed, project, heldModel).filter(
-        (row) => !crew?.passing?.includes(row.accountId),
-      );
+      this.candidatesFor(
+        piProviderId,
+        crew?.model,
+        placed,
+        project,
+        heldModel,
+        Boolean(crew),
+      ).filter((row) => !crew?.passing?.includes(row.accountId));
     const pinned = this.options.pool.pinnedAccount(piProviderId);
     const flagship = this.options.flagshipAccountId();
     const pickFrom = (candidates: AccountCandidate[]) => ({
@@ -521,12 +534,20 @@ export class AccountSelector {
     project: string | null,
   ): string | undefined {
     if (isOneActiveProvider(piProviderId)) return undefined;
-    const candidates = this.candidatesFor(piProviderId, model, undefined, project, "spent").filter(
+    const candidates = this.candidatesFor(
+      piProviderId,
+      model,
+      undefined,
+      project,
+      "spent",
+      true,
+    ).filter(
       (row) =>
         row.accountId !== fromAccountId &&
         row.enabled &&
         row.connected !== false &&
         row.withheld === undefined &&
+        row.reservedForFirstmate === undefined &&
         !isExhausted(row),
     );
     const best = candidates.sort(compareRunOutRoom)[0];
@@ -573,8 +594,7 @@ export class AccountSelector {
       (row) => row.accountId === accountId,
     );
     return (
-      candidate !== undefined &&
-      candidate.enabled &&
+      candidate?.enabled === true &&
       candidate.connected !== false &&
       candidate.withheld === undefined &&
       !isExhausted(candidate)
@@ -660,6 +680,19 @@ export class AccountSelector {
     );
   }
 
+  /** Whether crew work on `accountId` is held back by its first-mate reserve (#1167). */
+  crewReserved(
+    accountId: string,
+    model?: string,
+  ): { reservePercent: number; resetsAt?: number } | undefined {
+    const reserve = this.options.pool.crewReserve?.(accountId);
+    if (reserve === undefined) return undefined;
+    const row = this.options.quota
+      .latest()
+      ?.providers.find((entry) => entry.accountId === accountId);
+    return reserveHoldOf(row, reserve, this.options.now?.() ?? Date.now(), model);
+  }
+
   labelOf(accountId: string): string | undefined {
     return this.options.pool.list().find((account) => account.id === accountId)?.label;
   }
@@ -739,6 +772,7 @@ export class AccountSelector {
     placed: PlacedWorkData | undefined,
     project: string | null,
     heldModel: "spent" | "as-read" = "as-read",
+    applyCrewReserve = false,
   ): AccountCandidate[] {
     const snapshot = this.options.quota.latest();
     const rows = placed?.readings ?? snapshot?.providers;
@@ -769,6 +803,15 @@ export class AccountSelector {
       const held =
         this.options.pool.heldSpent?.(account.id) === true ||
         (heldModel === "spent" && this.holdsModel(account.id, model));
+      const reserve = applyCrewReserve ? this.options.pool.crewReserve?.(account.id) : undefined;
+      const reservedForFirstmate =
+        !held &&
+        reserve !== undefined &&
+        effective.effectivePercentRemaining !== undefined &&
+        effective.effectivePercentRemaining <= reserve &&
+        (effective.effectivePercentRemaining > 0 || effective.onCredits === true)
+          ? reserve
+          : undefined;
       return {
         ...(useOn ? { useOn } : {}),
         accountId: account.id,
@@ -790,8 +833,11 @@ export class AccountSelector {
           ? { heldReadingAt: effective.heldReadingAt }
           : {}),
         ...score,
+        ...(reservedForFirstmate !== undefined ? { reservedForFirstmate } : {}),
         ...(held ? { effectivePercentRemaining: 0 } : {}),
-        ...(effective.onCredits && !held ? { onCredits: true, band: "credits" as const } : {}),
+        ...(effective.onCredits && !held && reservedForFirstmate === undefined
+          ? { onCredits: true, band: "credits" as const }
+          : {}),
         ...(account.lastSelectedAt !== undefined ? { lastSelectedAt: account.lastSelectedAt } : {}),
       };
     });

@@ -1580,6 +1580,13 @@ async function buildServices(
     vault,
     setKeepGoingOnCredits: credits.setKeepGoingOnCredits,
     setBudget: (accountId, budget) => homeQuota.setBudget(accountId, budget),
+    setCrewReserve: async (accountId, percent) => {
+      vault.setCrewReserve(accountId, percent ?? undefined);
+      quota.restamp();
+      supervisor.reconcileCutOffs();
+      scheduleWorkPresentation("reserve");
+      void supervisor.starts.spent.allowanceRead(LOCAL_MACHINE_ID);
+    },
     moveBeforeDisconnect: (key) =>
       claudeCards.disconnect(key, (id) => supervisor.moves.noteDisconnect(id)),
     claudeSignInEnded: claudeCards.signInEnded,
