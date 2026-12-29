@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "room-cut-tool-call-recovery",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Keep recovered conversations after a tool-call reply is cut for room",
+      "body": "When a reply on a trimmed request stops for context room while holding a tool call and the same turn goes on to finish cleanly (with or without a summary in between), Infinitary now drops the temporary cut error while keeping its usage instead of discarding the recovered conversation.",
+      "noPicture": "Conversation recovery runs in the background without changing the interface.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

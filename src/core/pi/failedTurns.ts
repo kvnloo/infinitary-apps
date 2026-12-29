@@ -85,6 +85,14 @@ export const ROOM_CUT_TEXT =
 const cappedTurns = new WeakSet<object>();
 
 /**
+ * The failed turns `cutShortTurn` made of a trimmed reply cut for room while
+ * holding a tool call (#3323): Pi answers those tool calls and continues the
+ * same turn (optionally compacting with `willRetry: false`), so the failure
+ * stays held until a later reply completes or the turn fails/settles.
+ */
+const toolCallRoomCuts = new WeakSet<object>();
+
+/**
  * A turn whose reply stopped for length never ends with its cut words as
  * its answer. On a request Pi's clamp trimmed for lack of room
  * (`ObservedRequest.trimmed`) it ends as the context limit, carrying
@@ -120,6 +128,9 @@ export function cutShortTurn(event: unknown, requests: readonly ObservedRequest[
   let rewritten: object;
   if (request?.trimmed) {
     rewritten = { ...message, stopReason: "error", errorMessage: ROOM_CUT_TEXT, content: [] };
+    if (Array.isArray(message.content) && message.content.some(isToolCall)) {
+      toolCallRoomCuts.add(rewritten);
+    }
   } else {
     // `failToolCallsFromTruncatedMessage` answers each call with an error the model reads next.
     if (Array.isArray(message.content) && message.content.some(isToolCall)) return event;
@@ -165,7 +176,12 @@ export function eventType(event: unknown): string | undefined {
  * model's own allowance too. The failed turn_end waits until
  * compaction ends. It is dropped when that compaction will retry, and
  * delivered when Pi moves on without one (nothing to compact, a failed or
- * cancelled compaction, or a second overflow after the one retry).
+ * cancelled compaction, or a second overflow after the one retry). When a
+ * trimmed room cut held a tool call (#3323), Pi answers the tool calls and
+ * continues the same turn (optionally compacting with `willRetry: false`), so
+ * the failure stays held until a later reply completes or is superseded by a
+ * newer overflow or user abort (dropping it with usage kept), or until
+ * compaction fails/aborts or the turn settles without completing.
  *
  * Any other provider error: Pi emits the failed turn_end, then agent_end
  * with willRetry, and retries inside the same prompt. The turn_end waits.
@@ -183,10 +199,44 @@ export function holdingRecoverableAttempt(
   return (event) => {
     const type = eventType(event);
     if (heldOverflow !== undefined && type === "compaction_end") {
-      const end = event as { willRetry?: unknown; errorMessage?: unknown };
-      if (end.willRetry !== true || end.errorMessage) deliver(heldOverflow);
-      else preserveMeasuredUsage(deliver, heldOverflow);
-      heldOverflow = undefined;
+      const end = event as { willRetry?: unknown; errorMessage?: unknown; aborted?: unknown };
+      if (end.errorMessage || end.aborted === true) {
+        deliver(heldOverflow);
+        heldOverflow = undefined;
+      } else if (end.willRetry === true) {
+        preserveMeasuredUsage(deliver, heldOverflow);
+        heldOverflow = undefined;
+      } else if (!isToolCallRoomCut(heldOverflow)) {
+        deliver(heldOverflow);
+        heldOverflow = undefined;
+      }
+      // A trimmed room cut that held a tool call stays held across a clean
+      // non-retrying compaction while Pi continues the same turn (#3323).
+    } else if (heldOverflow !== undefined && isToolCallRoomCut(heldOverflow)) {
+      if (type === "agent_settled") {
+        if (heldRetry !== undefined) {
+          preserveMeasuredUsage(deliver, heldOverflow);
+        } else {
+          deliver(heldOverflow);
+        }
+        heldOverflow = undefined;
+      } else if (type === "turn_end") {
+        if (
+          isCompletedTurnEnd(event) ||
+          isAbortedTurnEnd(event) ||
+          isOverflowTurnEnd(event) ||
+          isCappedTurnEnd(event)
+        ) {
+          // A completed reply recovers the turn, a user abort must not emit a
+          // false contextOverflow, and a newer overflow or cap supersedes the
+          // earlier cut so only the newer failure decides the turn's fate (#3323).
+          preserveMeasuredUsage(deliver, heldOverflow);
+          heldOverflow = undefined;
+        } else if (isFailedTurnEnd(event) && !isRetriedErrorTurnEnd(event)) {
+          deliver(heldOverflow);
+          heldOverflow = undefined;
+        }
+      }
     } else if (
       heldOverflow !== undefined &&
       (type === "message_start" || type === "turn_end" || type === "agent_settled")
@@ -194,20 +244,35 @@ export function holdingRecoverableAttempt(
       deliver(heldOverflow);
       heldOverflow = undefined;
     }
+    const releaseToolCutForRetryFailure = () => {
+      if (heldOverflow !== undefined && isToolCallRoomCut(heldOverflow)) {
+        preserveMeasuredUsage(deliver, heldOverflow);
+        heldOverflow = undefined;
+      }
+    };
     if (heldRetry !== undefined && type === "agent_end") {
       if ((event as { willRetry?: unknown }).willRetry !== true) {
+        releaseToolCutForRetryFailure();
         deliver(heldRetry);
         heldRetry = undefined;
       }
     } else if (heldRetry !== undefined && type === "auto_retry_end") {
-      if ((event as { success?: unknown }).success !== true) deliver(heldRetry);
-      else preserveMeasuredUsage(deliver, heldRetry);
+      if ((event as { success?: unknown }).success !== true) {
+        releaseToolCutForRetryFailure();
+        deliver(heldRetry);
+      } else {
+        preserveMeasuredUsage(deliver, heldRetry);
+      }
       heldRetry = undefined;
     } else if (heldRetry !== undefined && (type === "turn_end" || type === "agent_settled")) {
       // A later attempt replaces the one held. The prompt ending still
       // delivers it: a failure must not vanish because its decision never came.
-      if (type === "agent_settled") deliver(heldRetry);
-      else preserveMeasuredUsage(deliver, heldRetry);
+      if (type === "agent_settled") {
+        releaseToolCutForRetryFailure();
+        deliver(heldRetry);
+      } else {
+        preserveMeasuredUsage(deliver, heldRetry);
+      }
       heldRetry = undefined;
     }
     if (isOverflowTurnEnd(event) || isCappedTurnEnd(event)) {
@@ -238,7 +303,7 @@ export function preserveMeasuredUsage(deliver: (event: unknown) => void, event: 
 
 /** A provider-error turn_end that is not an overflow Pi recovers by compacting. */
 function isRetriedErrorTurnEnd(event: unknown): boolean {
-  if (!isFailedTurnEnd(event) || isOverflowTurnEnd(event)) return false;
+  if (!isFailedTurnEnd(event) || isOverflowTurnEnd(event) || isCappedTurnEnd(event)) return false;
   return (event as { message: { stopReason?: unknown } }).message.stopReason === "error";
 }
 
@@ -257,6 +322,25 @@ function isCappedTurnEnd(event: unknown): boolean {
   return eventType(event) === "turn_end" && typeof message === "object" && message !== null
     ? cappedTurns.has(message)
     : false;
+}
+
+function isToolCallRoomCut(event: unknown): boolean {
+  const message = (event as { type?: unknown; message?: unknown } | null)?.message;
+  return eventType(event) === "turn_end" && typeof message === "object" && message !== null
+    ? toolCallRoomCuts.has(message)
+    : false;
+}
+
+function isCompletedTurnEnd(event: unknown): boolean {
+  if (eventType(event) !== "turn_end") return false;
+  const message = (event as { message?: { stopReason?: unknown } } | null)?.message;
+  return message?.stopReason === "stop";
+}
+
+function isAbortedTurnEnd(event: unknown): boolean {
+  if (eventType(event) !== "turn_end") return false;
+  const message = (event as { message?: { stopReason?: unknown } } | null)?.message;
+  return message?.stopReason === "aborted";
 }
 
 export function isFailedTurnEnd(event: unknown): boolean {
