@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "macos27-battery-power-source",
+      "kind": "fix",
+      "area": "devices",
+      "title": "MacBooks on macOS 27 sleep as usual on battery while crewmates work",
+      "body": "On macOS 27, Electron's power reading missed battery power because the system moved the battery keys it checked, leaving MacBooks looking plugged in even off the charger and keeping them awake while crewmates worked. Infinitary now reads macOS's power source directly on macOS 27 so MacBooks let idle sleep run on battery and follow battery standing directions as expected.",
+      "noPicture": "This fixes battery power detection and idle-sleep holds on macOS 27; Settings -> Devices already shows the usual battery line.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

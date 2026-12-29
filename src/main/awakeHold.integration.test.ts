@@ -1,10 +1,13 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AwakeHold } from "@core/placed/stayAwake";
+import type { AwakePower } from "@shared/awake";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { electronAwakePort } from "./awakeHold";
 import type { DesktopInhibitor } from "./host/desktopSleepInhibit";
 import { LINUX_HOLD_LOOK_MS } from "./linuxAwakeHold";
+import { MAC_POWER_LOOK_MS } from "./macPowerSource";
 
 /**
  * INF-14680: on Linux the captain chose "the desktop's own blocker;
@@ -190,5 +193,117 @@ describe("the Linux hold", () => {
       }).power();
     expect(run(false)).toBe("battery");
     expect(run(true)).toBe("plugged");
+  });
+});
+
+describe("macOS 27 battery power fallback (#3366)", () => {
+  function macElectron() {
+    let nextId = 1;
+    const active = new Set<number>();
+    return {
+      active,
+      electron: {
+        powerSaveBlocker: {
+          start: () => {
+            const id = nextId++;
+            active.add(id);
+            return id;
+          },
+          stop: (id: number) => {
+            active.delete(id);
+          },
+          isStarted: (id: number) => active.has(id),
+        },
+        // Simulates Chromium 150 on macOS 27: always reports plugged in and never fires events.
+        powerMonitor: {
+          isOnBatteryPower: () => false,
+          on: () => {},
+        },
+      } as unknown as Parameters<typeof electronAwakePort>[0]["electron"],
+    };
+  }
+
+  it("drops the macOS idle-sleep hold on battery and tracks unplug/plug transitions on macOS 27", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let currentPower: AwakePower = "battery";
+    const macPowerRead = vi.fn(async () => currentPower);
+    const { active, electron } = macElectron();
+    const port = electronAwakePort({
+      electron,
+      platform: "darwin",
+      packaged: true,
+      env: {},
+      childEnv: () => ({}),
+      systemVersion: "27.2.1",
+      chromeVersion: "150.0.7871.250",
+      macPowerRead,
+    });
+    const hold = new AwakeHold(port);
+    try {
+      hold.setWorking(true);
+      await vi.waitFor(() => expect(hold.reading().power).toBe("battery"));
+      // Default rule sleeps on battery, so NoIdleSleepAssertion must be dropped.
+      expect(hold.held()).toBe(false);
+      expect(active.size).toBe(0);
+
+      // A standing direction that explicitly allows staying awake on battery still works.
+      hold.setRule({ plugged: "keep", battery: "keep" });
+      expect(hold.held()).toBe(true);
+      expect(active.size).toBe(1);
+
+      // A standing direction asking for sleep on battery takes effect because battery is seen.
+      hold.setRule({ plugged: "keep", battery: "sleep" });
+      expect(hold.held()).toBe(false);
+      expect(active.size).toBe(0);
+
+      // Plugging in the charger restores the hold on the next poll.
+      currentPower = "plugged";
+      vi.advanceTimersByTime(MAC_POWER_LOOK_MS);
+      await vi.waitFor(() => expect(hold.reading().power).toBe("plugged"));
+      expect(hold.held()).toBe(true);
+      expect(active.size).toBe(1);
+
+      // Unplugging again releases the hold.
+      currentPower = "battery";
+      vi.advanceTimersByTime(MAC_POWER_LOOK_MS);
+      await vi.waitFor(() => expect(hold.reading().power).toBe("battery"));
+      expect(hold.held()).toBe(false);
+      expect(active.size).toBe(0);
+    } finally {
+      hold.dispose();
+    }
+    // Disposing the hold detaches the last power listener and stops polling.
+    const callsAfterDispose = macPowerRead.mock.calls.length;
+    vi.advanceTimersByTime(MAC_POWER_LOOK_MS * 3);
+    await Promise.resolve();
+    expect(macPowerRead).toHaveBeenCalledTimes(callsAfterDispose);
+  });
+
+  it("stays inactive on macOS < 27, on fixed Chromium 156+, and when STAND_IN_POWER is set", async () => {
+    const macPowerRead = vi.fn(async (): Promise<AwakePower> => "battery");
+    const { electron } = macElectron();
+    for (const options of [
+      { packaged: true, env: {}, systemVersion: "26.4.0", chromeVersion: "150.0.7871.250" },
+      { packaged: true, env: {}, systemVersion: "27.2.1", chromeVersion: "156.0.8078.159" },
+      {
+        packaged: false,
+        env: { INFINITARY_STAND_IN_POWER: "plugged" },
+        systemVersion: "27.2.1",
+        chromeVersion: "150.0.7871.250",
+      },
+    ]) {
+      const port = electronAwakePort({
+        electron,
+        platform: "darwin",
+        ...options,
+        childEnv: () => options.env,
+        macPowerRead,
+      });
+      const stop = port.onPower(() => {});
+      await Promise.resolve();
+      expect(port.power()).toBe("plugged");
+      stop();
+    }
+    expect(macPowerRead).not.toHaveBeenCalled();
   });
 });
