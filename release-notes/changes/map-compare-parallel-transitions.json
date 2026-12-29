@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "map-compare-parallel-transitions",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Architecture map comparisons no longer mark unchanged parallel state machine moves as changed",
+      "body": "When a state machine has multiple moves between the same pair of states, architecture map comparisons now pair moves one to one instead of matching every move against the first old move. Unchanged parallel moves stay unmarked, while added, removed, or reworded parallel moves are counted and highlighted accurately.",
+      "noPicture": "This fixes incorrect change tags on existing architecture map diagrams rather than adding or redesigning a view.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -233,6 +233,34 @@
     L.names[name] ||
     (L.gp || []).find((P) => P.name === name) ||
     (L.go || []).find((O) => O.name === name);
+  // pair parallel moves between the same states one to one: exact match first, then same why, then same maker
+  function matchMoves(now, was, o) {
+    const matched = new Array(now.length);
+    const used = new Array(was.length).fill(false);
+    const pair = (ok) => {
+      for (let i = 0; i < now.length; i++) {
+        if (matched[i] !== undefined) continue;
+        const [a, b, why, by] = now[i];
+        const k = was.findIndex(
+          (t, j) => !used[j] && t[0] === o(a) && t[1] === o(b) && ok(t, why, by),
+        );
+        if (k >= 0) {
+          matched[i] = was[k];
+          used[k] = true;
+        }
+      }
+    };
+    pair((t, why, by) => t[2] === why && t[3] === by);
+    pair((t, why) => t[2] === why);
+    pair((t, _why, by) => !!by && t[3] === by);
+    pair(() => true);
+    const tst = now.map(([, , why], i) => {
+      const old = matched[i];
+      return !old ? ["+"] : old[2] !== why ? ["~", old[2]] : [""];
+    });
+    const goneTr = was.filter((_, k) => !used[k]);
+    return { tst, goneTr };
+  }
   function compare(i) {
     cmp = i;
     const C = CMP[i] || {};
@@ -365,11 +393,7 @@
       const o = M.o;
       for (const x of M.states) M.sst[x] = !w.states.includes(o(x)) ? "+" : o(x) !== x ? "~" : "";
       M.goneSt = w.states.filter((x) => !M.states.some((y) => o(y) === x));
-      M.tst = M.tr.map(([a, b, why]) => {
-        const old = w.tr.find((t) => t[0] === o(a) && t[1] === o(b));
-        return !old ? ["+"] : old[2] !== why ? ["~", old[2]] : [""];
-      });
-      M.goneTr = w.tr.filter((t) => !M.tr.some(([a, b]) => o(a) === t[0] && o(b) === t[1]));
+      Object.assign(M, matchMoves(M.tr, w.tr, o));
       const cnt = (xs, gone) =>
         [0, gone, 0].map((g, j) => g + xs.filter((x) => x === "+-~"[j]).length);
       M.cs = [
@@ -427,23 +451,17 @@
     if (!e) {
       e = { a, b, n: 0, w: 0, why, old, c: [0, 0, 0, 0], unk: false };
       E.set(k, e);
+    } else if (!n && (st === "+" || st === "~") && e.c[0] + e.c[1] + e.c[2] === 0) {
+      e.why = why;
     }
     e.n += n;
     e.w += st === "-" ? 0 : n;
     if (st) e.c["+-~=".indexOf(st)]++;
     else if (n && cmp >= 0) e.unk = true;
   };
-  const linkSt = (e) => {
-    if (cmp < 0 || e.unk || !e.n) return "";
-    const [a, r, m] = e.c;
-    return a && !r && !m && !e.c[3]
-      ? "+"
-      : r && !a && !m && !e.c[3]
-        ? "-"
-        : a || r || m
-          ? "~"
-          : "=";
-  };
+  const edgeSt = ([a, r, m, s]) =>
+    a && !r && !m && !s ? "+" : r && !a && !m && !s ? "-" : a || r || m ? "~" : "=";
+  const linkSt = (e) => (cmp < 0 || e.unk || !e.n ? "" : edgeSt(e.c));
   const partBox = (P) =>
     box(P, P.name, P.name, subOf(P, filesWords(P)), "part", { mach: allMachs(P) });
   const groupBox = (G) => {
@@ -614,13 +632,7 @@
         ref.kind === "mach"
           ? cmp < 0 || !ref.known || e.mv
             ? ""
-            : e.c[1]
-              ? "-"
-              : e.c[0]
-                ? "+"
-                : e.c[2]
-                  ? "~"
-                  : ""
+            : edgeSt(e.c)
           : e.mv
             ? ""
             : linkSt(e);
