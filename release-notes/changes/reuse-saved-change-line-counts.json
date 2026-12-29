@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "reuse-saved-change-line-counts",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Open cards no longer recount unchanged merges with git every minute",
+      "body": "Infinitary now reuses the saved line count on open and merged cards whenever neither the offered version nor its base has moved, instead of running git again on every minute refresh. Background line counts across many open cards are also bounded so they no longer saturate the computer.",
+      "noPicture": "Line counts look the same on cards; what changes is that unchanged cards stop spawning repeated background git work.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

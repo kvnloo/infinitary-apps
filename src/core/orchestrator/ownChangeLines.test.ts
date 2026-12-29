@@ -161,3 +161,73 @@ it("a computer that finds no replayed work is asked only about versions it named
   await count([repaired]);
   expect(asked).toEqual([[{ head: repaired }]]);
 });
+
+// Outside report #3392: repeat refreshes on unchanged merged or open cards reuse the saved
+// count without spawning git, while moving the offered revision or git base triggers a fresh count.
+it("reuses saved counts without spawning git when rev and base are unchanged, and recounts when either moves", async () => {
+  const { workspace, repoDir, tasks, facts, approval, repaired, offered } = await stackedChange();
+  const mainHead = await git(repoDir, ["rev-parse", "main"]);
+
+  // A finished/merged card with a saved count spawns zero git work even after main moves.
+  const mergedWorktree = join(scratchDir("infinitary-3392-merged-"), "m");
+  mkdirSync(mergedWorktree);
+  seedTask(tasks, {
+    id: "merged-exports",
+    title: "Merged exports",
+    status: "completed",
+    repoId: "meter",
+    repoDir,
+    branch: "inf/exports",
+    worktreeDir: mergedWorktree,
+  });
+  seedDelivery(tasks, "merged-exports", {
+    mode: "queue-pr",
+    ci: "merged",
+    headSha: repaired,
+    changeLines: { base: mainHead, head: repaired, added: 460, deleted: 0, at: 1_000 },
+  });
+
+  const changeLinesSpy = vi.spyOn(workspace, "changeLines");
+  const commitsUnderSpy = vi.spyOn(workspace, "commitsUnder");
+  const branchHeadSpy = vi.spyOn(workspace, "branchHead");
+
+  for (let i = 0; i < 4; i++) expect(linesCell(facts.strip("merged-exports"))).toBe("+460 −0");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  expect(changeLinesSpy).not.toHaveBeenCalled();
+  expect(commitsUnderSpy).not.toHaveBeenCalled();
+  expect(branchHeadSpy).not.toHaveBeenCalled();
+
+  // Open card counts once, then repeat refreshes spawn zero git commands.
+  await expect.poll(() => linesCell(facts.strip("totals"))).toBe("+7 −0");
+  expect(changeLinesSpy).toHaveBeenCalledTimes(1);
+
+  changeLinesSpy.mockClear();
+  commitsUnderSpy.mockClear();
+  branchHeadSpy.mockClear();
+  for (let i = 0; i < 4; i++) expect(linesCell(facts.strip("totals"))).toBe("+7 −0");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  expect(changeLinesSpy).not.toHaveBeenCalled();
+  expect(commitsUnderSpy).not.toHaveBeenCalled();
+  expect(branchHeadSpy).not.toHaveBeenCalled();
+
+  // Moving the offered version triggers a fresh count.
+  await git(repoDir, ["switch", "inf/totals"]);
+  writeFileSync(join(repoDir, "extra.csv"), "a,b\n".repeat(3));
+  await git(repoDir, ["add", "--all"]);
+  await git(repoDir, ["commit", "-m", "feat(export): add extra rows"]);
+  const nextOffered = await git(repoDir, ["rev-parse", "HEAD"]);
+  expect(nextOffered).not.toBe(offered);
+  seedDelivery(tasks, "totals", { headSha: nextOffered });
+  await expect.poll(() => linesCell(facts.strip("totals"))).toBe("+10 −0");
+  expect(changeLinesSpy).toHaveBeenCalledTimes(1);
+
+  // Moving main in git to include the base commit after revoking approval triggers a fresh count.
+  seedDelivery(tasks, "exports", { mergeAuthorization: { ...approval, status: "revoked" } });
+  await expect.poll(() => linesCell(facts.strip("totals"))).toBe("+470 −0");
+  expect(changeLinesSpy).toHaveBeenCalledTimes(2);
+
+  await git(repoDir, ["switch", "main"]);
+  await git(repoDir, ["merge", "--ff-only", repaired]);
+  await expect.poll(() => linesCell(facts.strip("totals"))).toBe("+10 −0");
+  expect(changeLinesSpy).toHaveBeenCalledTimes(3);
+});
