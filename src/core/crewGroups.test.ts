@@ -368,3 +368,182 @@ describe("a task's programs in its group", () => {
     expect(ownerWord("task-795f")).not.toBe(word);
   });
 });
+
+// Outside report #3349: a lower MemoryMax or MemorySwapMax set on infinitary.slice
+// applies before the crew slice's own limit, so both startup and refresh must respect it.
+describe("limits set on infinitary.slice (#3349)", () => {
+  const PARENT_MEM = `/sys/fs/cgroup${MANAGER}/infinitary.slice/memory.max`;
+  const PARENT_SWAP = `/sys/fs/cgroup${MANAGER}/infinitary.slice/memory.swap.max`;
+
+  it("caps the crew ceiling, high threshold, and swap limit from infinitary.slice at startup", async () => {
+    const { host, calls } = ubuntuVm({
+      files: {
+        "/proc/meminfo": `MemTotal:       ${31 * 1024 * 1024} kB\n`,
+        [PARENT_MEM]: `${16 * GIB}\n`,
+        [PARENT_SWAP]: `${1 * GIB}\n`,
+      },
+    });
+    const found = await startCrewGroups(host);
+    expect(found).toMatchObject({
+      kind: "on",
+      totalBytes: 31 * GIB,
+      ceilingBytes: 16 * GIB,
+      highBytes: Math.floor(16 * GIB * 0.9),
+      swapMaxBytes: 1 * GIB,
+    });
+    expect(crewCeilingBytes()).toBe(16 * GIB);
+    expect(calls[1]).toEqual([
+      "systemctl",
+      "--user",
+      "set-property",
+      "--runtime",
+      "infinitary-crew.slice",
+      "CPUWeight=20",
+      `MemoryHigh=${Math.floor(16 * GIB * 0.9)}`,
+      `MemoryMax=${16 * GIB}`,
+      `MemorySwapMax=${1 * GIB}`,
+    ]);
+  });
+
+  it("picks up infinitary.slice limits realized only once the probe starts the slice", async () => {
+    const { host, files, calls } = ubuntuVm({
+      files: {
+        "/proc/meminfo": `MemTotal:       ${31 * 1024 * 1024} kB\n`,
+      },
+    });
+    const baseRun = host.run;
+    host.run = async (file, args, env) => {
+      const result = await baseRun(file, args, env);
+      if (file === "/usr/bin/systemd-run") {
+        files[PARENT_MEM] = `${16 * GIB}\n`;
+        files[PARENT_SWAP] = `${2 * GIB}\n`;
+      }
+      return result;
+    };
+    const found = await startCrewGroups(host);
+    expect(found).toMatchObject({
+      kind: "on",
+      ceilingBytes: 16 * GIB,
+      highBytes: Math.floor(16 * GIB * 0.9),
+      swapMaxBytes: 2 * GIB,
+    });
+    expect(crewCeilingBytes()).toBe(16 * GIB);
+    const crewSets = calls.filter(
+      (call) => call.includes("set-property") && call.includes("infinitary-crew.slice"),
+    );
+    expect(crewSets.at(-1)).toContain(`MemoryMax=${16 * GIB}`);
+    expect(crewSets.at(-1)).toContain(`MemorySwapMax=${2 * GIB}`);
+  });
+
+  it("re-reads infinitary.slice limits on refresh when tightened or raised at runtime", async () => {
+    const { host, files, calls } = ubuntuVm({
+      files: {
+        "/proc/meminfo": `MemTotal:       ${31 * 1024 * 1024} kB\n`,
+        [PARENT_MEM]: "max\n",
+        [PARENT_SWAP]: "max\n",
+      },
+    });
+    await startCrewGroups(host);
+    const initial = crewCeiling(31 * GIB);
+    expect(crewCeilingBytes()).toBe(initial.ceilingBytes);
+
+    // Tightening infinitary.slice at runtime lowers ceiling and swap immediately on refresh.
+    files[PARENT_MEM] = `${12 * GIB}\n`;
+    files[PARENT_SWAP] = `${512 * 1024 ** 2}\n`;
+    expect(await refreshCrewCeiling(host)).toBe(12 * GIB);
+    expect(crewGroups()).toMatchObject({
+      kind: "on",
+      ceilingBytes: 12 * GIB,
+      highBytes: Math.floor(12 * GIB * 0.9),
+      swapMaxBytes: 512 * 1024 ** 2,
+    });
+    expect(calls.at(-1)).toContain(`MemoryMax=${12 * GIB}`);
+    expect(calls.at(-1)).toContain(`MemorySwapMax=${512 * 1024 ** 2}`);
+
+    // Unchanged limits on the next refresh make no redundant set-property call.
+    const beforeNoop = calls.length;
+    expect(await refreshCrewCeiling(host)).toBe(12 * GIB);
+    expect(calls.length).toBe(beforeNoop);
+
+    // Clearing the parent slice limit restores the reserve-based ceiling.
+    files[PARENT_MEM] = "max\n";
+    files[PARENT_SWAP] = "max\n";
+    expect(await refreshCrewCeiling(host)).toBe(initial.ceilingBytes);
+    expect(crewGroups()).toMatchObject({
+      kind: "on",
+      ceilingBytes: initial.ceilingBytes,
+      swapMaxBytes: initial.swapMaxBytes,
+    });
+  });
+
+  it("honors MemorySwapMax=0 on infinitary.slice", async () => {
+    const { host, calls } = ubuntuVm({
+      files: {
+        "/proc/meminfo": `MemTotal:       ${31 * 1024 * 1024} kB\n`,
+        [PARENT_MEM]: `${16 * GIB}\n`,
+        [PARENT_SWAP]: "0\n",
+      },
+    });
+    const found = await startCrewGroups(host);
+    expect(found).toMatchObject({
+      kind: "on",
+      ceilingBytes: 16 * GIB,
+      swapMaxBytes: 0,
+    });
+    expect(calls[1]).toContain("MemorySwapMax=0");
+  });
+
+  it("re-reads infinitary.slice limits on refresh when the user manager sits at cgroup root /", async () => {
+    const ROOT_PARENT_MEM = "/sys/fs/cgroup/infinitary.slice/memory.max";
+    const ROOT_PARENT_SWAP = "/sys/fs/cgroup/infinitary.slice/memory.swap.max";
+    const { host, files, calls } = ubuntuVm({
+      files: {
+        "/proc/meminfo": `MemTotal:       ${31 * 1024 * 1024} kB\n`,
+        "/sys/fs/cgroup/cgroup.controllers": "cpu memory pids\n",
+        "/sys/fs/cgroup/cgroup.subtree_control": "memory pids\n",
+        [ROOT_PARENT_MEM]: "max\n",
+        [ROOT_PARENT_SWAP]: "max\n",
+      },
+    });
+    const baseRun = host.run;
+    host.run = async (file, args, env) => {
+      if (file === "systemctl" && args.includes("--property=ControlGroup")) {
+        return { ok: true, out: "/\n" };
+      }
+      return baseRun(file, args, env);
+    };
+    const found = await startCrewGroups(host);
+    expect(found).toMatchObject({
+      kind: "on",
+      crewFolder: "/sys/fs/cgroup/infinitary.slice/infinitary-crew.slice",
+    });
+
+    files[ROOT_PARENT_MEM] = `${10 * GIB}\n`;
+    files[ROOT_PARENT_SWAP] = `${512 * 1024 ** 2}\n`;
+    expect(await refreshCrewCeiling(host)).toBe(10 * GIB);
+    expect(crewGroups()).toMatchObject({
+      kind: "on",
+      ceilingBytes: 10 * GIB,
+      highBytes: Math.floor(10 * GIB * 0.9),
+      swapMaxBytes: 512 * 1024 ** 2,
+    });
+    expect(calls.at(-1)).toContain(`MemoryMax=${10 * GIB}`);
+    expect(calls.at(-1)).toContain(`MemorySwapMax=${512 * 1024 ** 2}`);
+  });
+
+  it("keeps the reserve-based ceiling when infinitary.slice allows more than total less reserve", async () => {
+    const { host } = ubuntuVm({
+      files: {
+        "/proc/meminfo": `MemTotal:       ${31 * 1024 * 1024} kB\n`,
+        [PARENT_MEM]: `${28 * GIB}\n`,
+        [PARENT_SWAP]: `${8 * GIB}\n`,
+      },
+    });
+    const expected = crewCeiling(31 * GIB);
+    expect(await startCrewGroups(host)).toMatchObject({
+      kind: "on",
+      ceilingBytes: expected.ceilingBytes,
+      swapMaxBytes: expected.swapMaxBytes,
+    });
+  });
+});

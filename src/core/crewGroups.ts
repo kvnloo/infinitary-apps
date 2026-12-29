@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { hostEnv } from "./hostEnv";
 import { hostPlatform } from "./platform";
 
@@ -90,14 +90,25 @@ export type CrewCeiling = {
   swapMaxBytes: number;
 };
 
+/** Lower limits enforced directly on `infinitary.slice` (or swap limits above the crew slice). */
+export type SliceLimits = {
+  memoryMaxBytes?: number;
+  swapMaxBytes?: number;
+};
+
 /**
  * The crew's ceiling on a computer with `totalBytes` of memory whose app has
  * measured `appPeakBytes` at most: the computer's memory less a reserve of the
  * larger of 1.5 GiB, a fifth of memory, or the app's peak with room for the
  * desktop beside it, that last share never past half of memory (INF-11789,
- * the captain's "Hold them at a ceiling").
+ * the captain's "Hold them at a ceiling"), further bounded by any lower memory
+ * or swap limit on `infinitary.slice` itself (#3349).
  */
-export function crewCeiling(totalBytes: number, appPeakBytes = 0): CrewCeiling {
+export function crewCeiling(
+  totalBytes: number,
+  appPeakBytes = 0,
+  limits?: SliceLimits,
+): CrewCeiling {
   const appShare = Math.min(
     appPeakBytes + DESKTOP_RESERVE_BYTES,
     totalBytes * APP_RESERVE_MAX_SHARE,
@@ -105,13 +116,20 @@ export function crewCeiling(totalBytes: number, appPeakBytes = 0): CrewCeiling {
   const reserveBytes = Math.ceil(
     Math.max(RESERVE_FLOOR_BYTES, totalBytes * RESERVE_SHARE, appShare),
   );
-  const ceilingBytes = Math.max(0, Math.floor(totalBytes - reserveBytes));
+  const baseCeiling = Math.max(0, Math.floor(totalBytes - reserveBytes));
+  const ceilingBytes =
+    limits?.memoryMaxBytes !== undefined
+      ? Math.min(baseCeiling, limits.memoryMaxBytes)
+      : baseCeiling;
+  const baseSwap = Math.floor(ceilingBytes * SWAP_SHARE);
+  const swapMaxBytes =
+    limits?.swapMaxBytes !== undefined ? Math.min(baseSwap, limits.swapMaxBytes) : baseSwap;
   return {
     totalBytes,
     reserveBytes,
     ceilingBytes,
     highBytes: Math.floor(ceilingBytes * HIGH_SHARE),
-    swapMaxBytes: Math.floor(ceilingBytes * SWAP_SHARE),
+    swapMaxBytes,
   };
 }
 
@@ -160,6 +178,10 @@ export type CrewGroups =
       runtimeDir: string;
       /** Whether systemd takes OOMPolicy on a scope; before version 253 it refuses. */
       oomPolicy: boolean;
+      /** Last observed memory.max on infinitary.slice, when finite. */
+      parentMemoryMaxBytes?: number;
+      /** Last observed lowest memory.swap.max on or above infinitary.slice, when finite. */
+      parentSwapMaxBytes?: number;
     } & CrewCeiling)
   | { kind: "off"; why: CrewGroupsOff };
 
@@ -237,9 +259,11 @@ export function resetCrewGroups(groups: CrewGroups = { kind: "off", why: "not-li
   appMost = 0;
 }
 
-const numberIn = (text: string | undefined): number | undefined => {
-  const value = Number(text?.trim());
-  return text !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
+const numberIn = (text: string | undefined, allowZero = false): number | undefined => {
+  const raw = text?.trim();
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && (allowZero ? value >= 0 : value > 0) ? value : undefined;
 };
 
 /** `/proc/self/cgroup`'s unified line, `0::<path>`. */
@@ -252,19 +276,61 @@ function ownCgroup(host: CrewHost): string | undefined {
     .trim();
 }
 
+/** The lowest finite limit in `file` from the cgroup root down to `cgroup`. */
+function limitAbove(
+  host: CrewHost,
+  cgroup: string,
+  file: string,
+  allowZero = false,
+): number | undefined {
+  let lowest: number | undefined;
+  const parts = cgroup.split("/").filter(Boolean);
+  for (let depth = 0; depth <= parts.length; depth++) {
+    const limit = numberIn(host.read(join(CGROUP_ROOT, ...parts.slice(0, depth), file)), allowZero);
+    if (limit !== undefined) lowest = lowest === undefined ? limit : Math.min(lowest, limit);
+  }
+  return lowest;
+}
+
 /**
  * The memory the groups below `cgroup` can have: installed memory, or the
  * lowest limit set on the way down to it, such as a container's.
  */
 function memoryAbove(host: CrewHost, cgroup: string): number | undefined {
   const kib = host.read("/proc/meminfo")?.match(/^MemTotal:\s+(\d+) kB/m)?.[1];
-  let total = kib ? Number(kib) * 1024 : undefined;
-  const parts = cgroup.split("/").filter(Boolean);
-  for (let depth = 0; depth <= parts.length; depth++) {
-    const limit = numberIn(host.read(join(CGROUP_ROOT, ...parts.slice(0, depth), "memory.max")));
-    if (limit !== undefined) total = total === undefined ? limit : Math.min(total, limit);
-  }
-  return total;
+  const installed = kib ? Number(kib) * 1024 : undefined;
+  const above = limitAbove(host, cgroup, "memory.max");
+  if (installed === undefined) return above;
+  return above === undefined ? installed : Math.min(installed, above);
+}
+
+/**
+ * Memory and swap limits enforced on `infinitary.slice` itself (and swap
+ * limits above it): the crew slice is its only child, so a lower limit there
+ * applies before the crew slice's own limit can be reached (#3349).
+ */
+function parentSliceLimits(host: CrewHost, managerGroup: string): SliceLimits {
+  const memoryMaxBytes = numberIn(
+    host.read(join(CGROUP_ROOT, managerGroup, CREW_PARENT_SLICE, "memory.max")),
+  );
+  const swapMaxBytes = limitAbove(
+    host,
+    join(managerGroup, CREW_PARENT_SLICE),
+    "memory.swap.max",
+    true,
+  );
+  return {
+    ...(memoryMaxBytes !== undefined ? { memoryMaxBytes } : {}),
+    ...(swapMaxBytes !== undefined ? { swapMaxBytes } : {}),
+  };
+}
+
+/** Recovers the user systemd manager's cgroup path from `crewFolder`, when standard. */
+function managerGroupOf(crewFolder: string): string | undefined {
+  const managerFolder = dirname(dirname(crewFolder));
+  if (managerFolder === CGROUP_ROOT) return "/";
+  if (!managerFolder.startsWith(`${CGROUP_ROOT}/`)) return undefined;
+  return managerFolder.slice(CGROUP_ROOT.length);
 }
 
 function findSystemdRun(host: CrewHost): string | undefined {
@@ -293,7 +359,9 @@ async function detect(host: CrewHost): Promise<CrewGroups> {
   if (totalBytes === undefined) return { kind: "off", why: "memory-not-delegated" };
   const app = ownCgroup(host);
   const appFolder = app ? join(CGROUP_ROOT, app) : undefined;
-  const ceiling = crewCeiling(totalBytes, appMemory(host, appFolder));
+  const appPeak = appMemory(host, appFolder);
+  let parentLimits = parentSliceLimits(host, managerGroup);
+  let ceiling = crewCeiling(totalBytes, appPeak, parentLimits);
   const set = await host.run(
     "systemctl",
     ["--user", "set-property", "--runtime", CREW_SLICE, ...crewSliceProperties(ceiling)],
@@ -326,6 +394,30 @@ async function detect(host: CrewHost): Promise<CrewGroups> {
     );
   }
   if (!probe.ok) return { kind: "off", why: "scope-refused" };
+  // On a fresh boot infinitary.slice may realize in cgroupfs only once the
+  // probe runs; re-read its limits and tighten the crew slice if they are lower.
+  const realizedLimits = parentSliceLimits(host, managerGroup);
+  if (
+    realizedLimits.memoryMaxBytes !== parentLimits.memoryMaxBytes ||
+    realizedLimits.swapMaxBytes !== parentLimits.swapMaxBytes
+  ) {
+    const realized = crewCeiling(totalBytes, appPeak, realizedLimits);
+    if (
+      realized.ceilingBytes !== ceiling.ceilingBytes ||
+      realized.highBytes !== ceiling.highBytes ||
+      realized.swapMaxBytes !== ceiling.swapMaxBytes
+    ) {
+      const updated = await host.run(
+        "systemctl",
+        ["--user", "set-property", "--runtime", CREW_SLICE, ...crewSliceProperties(realized)],
+        env,
+      );
+      if (updated.ok) {
+        ceiling = realized;
+        parentLimits = realizedLimits;
+      }
+    }
+  }
   await watchCrewPressure(host, env, managerGroup);
   return {
     kind: "on",
@@ -335,6 +427,12 @@ async function detect(host: CrewHost): Promise<CrewGroups> {
     runtimeDir,
     oomPolicy,
     ...ceiling,
+    ...(parentLimits.memoryMaxBytes !== undefined
+      ? { parentMemoryMaxBytes: parentLimits.memoryMaxBytes }
+      : {}),
+    ...(parentLimits.swapMaxBytes !== undefined
+      ? { parentSwapMaxBytes: parentLimits.swapMaxBytes }
+      : {}),
   };
 }
 
@@ -411,23 +509,50 @@ function appMemory(host: CrewHost, appFolder: string | undefined): number {
 }
 
 /**
- * Sizes the reserve again from the app's most memory so far: when the app has grown
- * past what the reserve allowed for, the crew's ceiling comes down. Never
- * raises it. Answers the ceiling now in force.
+ * Re-checks the app's peak anonymous memory and any memory or swap limits on
+ * or above `infinitary.slice` (#3349). The app-memory reserve only grows (it
+ * never shrinks on transient drops), while parent slice limits can both lower
+ * and raise or clear the ceiling in force. Answers the ceiling now in force.
  */
 export async function refreshCrewCeiling(
   host: CrewHost = localHost(),
 ): Promise<number | undefined> {
   const groups = current;
   if (groups.kind !== "on") return undefined;
-  const next = crewCeiling(groups.totalBytes, appMemory(host, groups.appFolder));
-  if (next.reserveBytes < groups.reserveBytes + RESERVE_STEP_BYTES) return groups.ceilingBytes;
+  const managerGroup = managerGroupOf(groups.crewFolder);
+  const totalBytes = managerGroup
+    ? (memoryAbove(host, managerGroup) ?? groups.totalBytes)
+    : groups.totalBytes;
+  const parentLimits = managerGroup ? parentSliceLimits(host, managerGroup) : {};
+  const next = crewCeiling(totalBytes, appMemory(host, groups.appFolder), parentLimits);
+  const reserveGrew = next.reserveBytes >= groups.reserveBytes + RESERVE_STEP_BYTES;
+  const limitsMoved =
+    totalBytes !== groups.totalBytes ||
+    parentLimits.memoryMaxBytes !== groups.parentMemoryMaxBytes ||
+    parentLimits.swapMaxBytes !== groups.parentSwapMaxBytes;
+  const sliceChanged =
+    next.ceilingBytes !== groups.ceilingBytes ||
+    next.highBytes !== groups.highBytes ||
+    next.swapMaxBytes !== groups.swapMaxBytes;
+  if (!sliceChanged || (!reserveGrew && !limitsMoved)) return groups.ceilingBytes;
   const set = await host.run(
     "systemctl",
     ["--user", "set-property", "--runtime", CREW_SLICE, ...crewSliceProperties(next)],
     { ...host.env, XDG_RUNTIME_DIR: groups.runtimeDir },
   );
-  if (set.ok && current === groups) current = { ...groups, ...next };
+  if (set.ok && current === groups) {
+    const { parentMemoryMaxBytes: _m, parentSwapMaxBytes: _s, ...base } = groups;
+    current = {
+      ...base,
+      ...next,
+      ...(parentLimits.memoryMaxBytes !== undefined
+        ? { parentMemoryMaxBytes: parentLimits.memoryMaxBytes }
+        : {}),
+      ...(parentLimits.swapMaxBytes !== undefined
+        ? { parentSwapMaxBytes: parentLimits.swapMaxBytes }
+        : {}),
+    };
+  }
   return crewCeilingBytes();
 }
 

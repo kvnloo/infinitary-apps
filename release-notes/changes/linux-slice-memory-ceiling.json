@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "linux-slice-memory-ceiling",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Linux memory ceiling respects lower limits on infinitary.slice",
+      "body": "On Linux, Infinitary now reads memory and swap limits set on infinitary.slice at startup and on refresh, sizing the crew's ceiling, notices, and heavy-run scheduling from the lower limit that actually applies instead of reporting an unreachable figure.",
+      "noPicture": "Linux memory ceiling sizing runs in the background with no change on screen.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}
