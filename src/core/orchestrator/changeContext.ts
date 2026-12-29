@@ -32,6 +32,7 @@ import {
   isForkReview,
 } from "../forge";
 import type { StepRunner } from "../freeze/passSteps";
+import { staleGitRouteRewrite } from "../hostEnv";
 import { currentChange, openedByTask, storyNumberOf } from "../storage/changeProjection";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
@@ -736,8 +737,9 @@ export class ChangeContext {
           "The checkout does not use the approved project address. Update its origin and try again.",
         );
     };
+    const staleRewrite = staleGitRouteRewrite(origin);
     const readOrigin = (args: string[]) =>
-      git(dir, [...config, ...args], {
+      git(dir, [...(staleRewrite ? ["-c", staleRewrite] : []), ...config, ...args], {
         env: { GIT_TERMINAL_PROMPT: "0", ...(pin ? { INFINITARY_RANGE_ORIGIN: origin } : {}) },
         timeoutMs: 30_000,
       }).catch(() => {

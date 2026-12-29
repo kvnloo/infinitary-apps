@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
 import {
   captureLoginPath,
+  configureGitRoute,
   configureSettingsPath,
   hostEnv,
   loginPathCapture,
@@ -15,6 +16,8 @@ import {
   SHELL_CAP_ENV,
   SHELL_ID_ENV,
   SHELL_STARTED_ENV,
+  staleGitRouteRewrite,
+  unwrapGitRouteUrl,
   withTaskShell,
 } from "./hostEnv";
 import { plantProgram, writeLoginShellStub } from "./loginShellStub";
@@ -439,5 +442,53 @@ describe("hostEnv (no repository chosen by whoever started the app)", () => {
         else process.env[name] = value;
       }
     }
+  });
+});
+
+describe("local git endpoint port helpers (#3426)", () => {
+  afterEach(() => {
+    configureGitRoute(undefined);
+  });
+
+  it("unwrapGitRouteUrl reverses local git endpoint URLs and preserves other URLs", () => {
+    expect(unwrapGitRouteUrl("http://127.0.0.1:41001/forge/github.com/acme/app.git")).toBe(
+      "https://github.com/acme/app.git",
+    );
+    expect(unwrapGitRouteUrl("https://github.com/acme/app.git")).toBe(
+      "https://github.com/acme/app.git",
+    );
+    expect(unwrapGitRouteUrl("git@github.com:acme/app.git")).toBe("git@github.com:acme/app.git");
+    expect(unwrapGitRouteUrl("http://127.0.0.1:8080/acme/app.git")).toBe(
+      "http://127.0.0.1:8080/acme/app.git",
+    );
+  });
+
+  it("staleGitRouteRewrite redirects a former local port to the active endpoint or upstream HTTPS", () => {
+    expect(staleGitRouteRewrite("https://github.com/acme/app.git")).toBeUndefined();
+    expect(staleGitRouteRewrite("http://127.0.0.1:41001/forge/github.com/acme/app.git")).toBe(
+      "url.https://github.com/.insteadOf=http://127.0.0.1:41001/forge/github.com/",
+    );
+
+    configureGitRoute({
+      endpoint: "http://127.0.0.1:52002",
+      helper: "/bin/true",
+      hosts: () => ["github.com"],
+      resetHosts: () => [],
+      fetchKey: () => "/dev/null",
+      taskKey: () => "/dev/null",
+      operationKey: () => ({ file: "/dev/null", done: () => undefined }),
+    });
+    expect(staleGitRouteRewrite("http://127.0.0.1:41001/forge/github.com/acme/app.git")).toBe(
+      "url.http://127.0.0.1:52002/forge/github.com/.insteadOf=http://127.0.0.1:41001/forge/github.com/",
+    );
+    expect(staleGitRouteRewrite("http://127.0.0.1:41001/forge/GitHub.com/acme/app.git")).toBe(
+      "url.http://127.0.0.1:52002/forge/github.com/.insteadOf=http://127.0.0.1:41001/forge/GitHub.com/",
+    );
+    expect(
+      staleGitRouteRewrite("http://127.0.0.1:52002/forge/github.com/acme/app.git"),
+    ).toBeUndefined();
+    expect(staleGitRouteRewrite("http://127.0.0.1:41001/forge/gitlab.com/acme/app.git")).toBe(
+      "url.https://gitlab.com/.insteadOf=http://127.0.0.1:41001/forge/gitlab.com/",
+    );
   });
 });

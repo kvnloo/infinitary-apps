@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../../tests/helpers/scratchDirs";
+import { configureGitRoute } from "../../hostEnv";
 import { createForgeResolver } from "../index";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
@@ -265,5 +268,87 @@ describe("PlainGitForge", () => {
       host: { kind: "git", name: "127.0.0.1" },
     });
     await expect(forge.changeFor("fm/task-1")).rejects.toMatchObject({ failure: "transient" });
+  });
+
+  it("redirects a previously saved local git port to the current endpoint when it changes (#3426)", async () => {
+    const { repo, head } = plainHost();
+    const servers: Server[] = [];
+    const pktLine = (line: string) => `${(line.length + 4).toString(16).padStart(4, "0")}${line}`;
+    const startStub = async (branch: string, sha: string) => {
+      const urls: string[] = [];
+      const server = createServer((req, res) => {
+        urls.push(req.url ?? "");
+        const body =
+          pktLine("# service=git-upload-pack\n") +
+          "0000" +
+          pktLine(`${sha} refs/heads/${branch}\n`) +
+          "0000";
+        res.writeHead(200, { "content-type": "application/x-git-upload-pack-advertisement" });
+        res.end(body);
+      });
+      servers.push(server);
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+      return { port: (server.address() as AddressInfo).port, urls };
+    };
+    const setRoute = (port: number) =>
+      configureGitRoute({
+        endpoint: `http://127.0.0.1:${port}`,
+        helper: "/bin/true",
+        hosts: () => ["github.com"],
+        resetHosts: () => [],
+        fetchKey: () => "/dev/null",
+        taskKey: () => "/dev/null",
+        operationKey: () => ({ file: "/dev/null", done: () => undefined }),
+      });
+
+    try {
+      const closed = createServer();
+      await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", () => resolve()));
+      const deadPort = (closed.address() as AddressInfo).port;
+      await new Promise<void>((resolve) => closed.close(() => resolve()));
+
+      const staleOrigin = `http://127.0.0.1:${deadPort}/forge/github.com/acme/app.git`;
+      run(repo, "remote", "set-url", "origin", staleOrigin);
+
+      const live = await startStub("fm/task-1", head);
+      setRoute(live.port);
+      const resolver = createForgeResolver({ github: () => expect.fail("not GitHub") });
+      const withStaleApproved = resolver({
+        path: repo,
+        origin: staleOrigin,
+        host: { kind: "git", name: "127.0.0.1" },
+      });
+      expect(await withStaleApproved.changeFor("fm/task-1")).toEqual({
+        branch: "fm/task-1",
+        headSha: head,
+        url: null,
+      });
+      expect(live.urls[0]).toContain("/forge/github.com/acme/app.git/info/refs");
+
+      const withCleanApproved = resolver({
+        path: repo,
+        origin: "https://github.com/acme/app.git",
+        host: { kind: "git", name: "github.com" },
+      });
+      expect(await withCleanApproved.changeFor("fm/task-1")).toEqual({
+        branch: "fm/task-1",
+        headSha: head,
+        url: null,
+      });
+
+      const next = await startStub("fm/task-1", head);
+      setRoute(next.port);
+      expect(await withStaleApproved.changeFor("fm/task-1")).toEqual({
+        branch: "fm/task-1",
+        headSha: head,
+        url: null,
+      });
+      expect(next.urls[0]).toContain("/forge/github.com/acme/app.git/info/refs");
+    } finally {
+      configureGitRoute(undefined);
+      for (const server of servers) {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    }
   });
 });

@@ -1,4 +1,5 @@
 import { resolvedWorkBranch } from "@shared/workingBranch";
+import { staleGitRouteRewrite } from "../../hostEnv";
 import { git } from "../../workspace/git";
 import {
   type Forge,
@@ -149,7 +150,16 @@ export class PlainGitForge implements Forge {
 
   private async run(args: string[]): Promise<string> {
     try {
-      return await git(this.location.dir, args, {
+      const rewrite =
+        args[0] === "ls-remote" || args[0] === "push" || args[0] === "remote"
+          ? (staleGitRouteRewrite(this.approvedOrigin) ??
+            staleGitRouteRewrite(
+              await git(this.location.dir, ["config", "--get", "remote.origin.url"]).catch(
+                () => "",
+              ),
+            ))
+          : undefined;
+      return await git(this.location.dir, rewrite ? ["-c", rewrite, ...args] : args, {
         env: { GIT_TERMINAL_PROMPT: "0" },
         timeoutMs: GIT_TIMEOUT_MS,
       });

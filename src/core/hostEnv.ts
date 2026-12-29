@@ -302,6 +302,38 @@ export function clearGitRoute(endpoint: string): void {
   if (gitRoute?.endpoint === endpoint) gitRoute = undefined;
 }
 
+const LOCAL_GIT_ROUTE_URL = /^http:\/\/127\.0\.0\.1:(\d+)\/forge\/([^/\s]+)\/(.+)$/;
+
+/**
+ * Reverses the app's local git endpoint rewrite (`http://127.0.0.1:<port>/forge/<host>/<path>`)
+ * back to `https://<host>/<path>`, leaving any other address unchanged.
+ */
+export function unwrapGitRouteUrl(url: string): string {
+  const match = LOCAL_GIT_ROUTE_URL.exec(url);
+  return match ? `https://${match[2]}/${match[3]}` : url;
+}
+
+/**
+ * If `url` still points at a former local git endpoint port, returns a git
+ * `url.<target>.insteadOf=<stale>` setting that redirects it to the current
+ * local git endpoint (or upstream HTTPS when the host is not routed);
+ * otherwise returns undefined.
+ */
+export function staleGitRouteRewrite(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  const match = LOCAL_GIT_ROUTE_URL.exec(url);
+  if (!match) return undefined;
+  const [, port, host] = match;
+  const staleOrigin = `http://127.0.0.1:${port}`;
+  if (gitRoute && gitRoute.endpoint === staleOrigin) return undefined;
+  const lower = host?.toLowerCase();
+  const target =
+    gitRoute && lower && gitRoute.hosts(gitRoute.resetHosts()).includes(lower)
+      ? `${gitRoute.endpoint}/forge/${lower}/`
+      : `https://${host}/`;
+  return `url.${target}.insteadOf=${staleOrigin}/forge/${host}/`;
+}
+
 /** The variable naming a child's key file for the endpoint (`resources/git-credential-infinitary`). */
 export const GIT_KEY_ENV = "INFINITARY_GIT_KEY";
 

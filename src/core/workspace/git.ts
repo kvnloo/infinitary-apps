@@ -7,7 +7,14 @@ import { pipeline } from "node:stream/promises";
 import { cutText } from "@shared/textCut";
 import { RENAMED_FROM_LIMIT, UNPUSHED_LIMIT, type Unpushed } from "@shared/workCopies";
 import { operationRefs } from "../forge/gitEndpoint/appOperation";
-import { bundledGit, gitOperationKey, gitRouteParameters, hostEnv, hostPath } from "../hostEnv";
+import {
+  bundledGit,
+  gitOperationKey,
+  gitRouteParameters,
+  hostEnv,
+  hostPath,
+  unwrapGitRouteUrl,
+} from "../hostEnv";
 import { processRoots } from "../placed/processRoots";
 import { atUtilityQos } from "../utilityQos";
 import { asCloneCommand, stageAll, withInnerStatus } from "./cloneCommands";
@@ -53,6 +60,28 @@ export const APP_GIT_IDENTITY = [
  * falls back to the last fetched commit, and a batch's pass reads again.
  */
 export const REMOTE_TIMEOUT_MS = 30 * 1000;
+
+/**
+ * Reads a remote's configured address without applying `url.<base>.insteadOf`
+ * transport rewrites (falling back to `remote get-url` only for remotes kept
+ * outside `.git/config`), and unwraps any previously saved local git endpoint
+ * address back to its upstream HTTPS address.
+ */
+export async function configuredRemoteUrl(
+  repoDir: string,
+  remote = "origin",
+  options?: { timeoutMs?: number },
+): Promise<string> {
+  const configured = (
+    await git(repoDir, ["config", "--get-all", `remote.${remote}.url`], options).catch(() => "")
+  )
+    .split("\n")[0]
+    ?.trim();
+  const raw =
+    configured ||
+    (await git(repoDir, ["remote", "get-url", remote], options).catch(() => "")).trim();
+  return unwrapGitRouteUrl(raw);
+}
 
 /** Nearest recorded version the head builds on, excluding the head itself. */
 export async function nearestAncestor(

@@ -4,7 +4,8 @@ import { FOLDER_WORKTREE_REF } from "@shared/files";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { folderDigest as digest } from "../../../tests/helpers/folderDigest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { git } from "../workspace/git";
+import { configureGitRoute } from "../hostEnv";
+import { configuredRemoteUrl, git } from "../workspace/git";
 import { bundleFolder, landFolder, lookFolder } from "./folderBundle";
 
 // Integration budget (docs/test-cohorts.md): each case runs real git on a
@@ -210,5 +211,39 @@ describe("bringing a folder over from the computer it is on", () => {
       landFolder(target, made, join(root, "no-such.bundle"), made.facts.remotes),
     ).rejects.toThrow();
     expect(existsSync(target)).toBe(false);
+  });
+
+  it("reads the configured remote URL instead of saving an active local git endpoint port (#3426)", async () => {
+    const root = scratchDir("infinitary-folder-bundle-port-");
+    const folder = await websiteFolder(root);
+    await git(folder, ["remote", "add", "origin", "https://github.com/acme/app.git"]);
+    configureGitRoute({
+      endpoint: "http://127.0.0.1:41001",
+      helper: "/bin/true",
+      hosts: () => ["github.com"],
+      resetHosts: () => [],
+      fetchKey: () => "/dev/null",
+      taskKey: () => "/dev/null",
+      operationKey: () => ({ file: "/dev/null", done: () => undefined }),
+    });
+    try {
+      expect(await git(folder, ["remote", "get-url", "origin"])).toBe(
+        "http://127.0.0.1:41001/forge/github.com/acme/app.git",
+      );
+      expect(await configuredRemoteUrl(folder, "origin")).toBe("https://github.com/acme/app.git");
+      const facts = await lookFolder(folder);
+      expect(facts.remotes).toEqual([{ name: "origin", url: "https://github.com/acme/app.git" }]);
+
+      // Previously saved local git endpoint addresses are unwrapped back to upstream HTTPS too.
+      await git(folder, [
+        "remote",
+        "set-url",
+        "origin",
+        "http://127.0.0.1:41001/forge/github.com/acme/app.git",
+      ]);
+      expect(await configuredRemoteUrl(folder, "origin")).toBe("https://github.com/acme/app.git");
+    } finally {
+      configureGitRoute(undefined);
+    }
   });
 });

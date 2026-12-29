@@ -41,12 +41,13 @@ import { DeviceOutOfReachError } from "../connection/connection";
 import { ComputerBehindError, contractChange, listsChange } from "../connection/contractChanges";
 import { runtimeRefusal } from "../environments/runtimeFacts";
 import { writePiece } from "../files/pieces";
+import { unwrapGitRouteUrl } from "../hostEnv";
 import { KeyedTurns } from "../keyedTurns";
 import { type AppPaths, crewmatePlacedDir } from "../paths";
 import { TaskService } from "../tasks/taskService";
 import { bundleRef, commitOf, takeBundle } from "../workspace/bundles";
 import { ForgeAuthRequiredError, OrganizationBlocksError } from "../workspace/forgeAuth";
-import { git } from "../workspace/git";
+import { configuredRemoteUrl, git } from "../workspace/git";
 import { arrivingBranchTaken, type LandingCheck } from "../workspace/landingRehearsal";
 import type { ApprovedVersion } from "../workspace/stackedBase";
 import {
@@ -1582,8 +1583,10 @@ export class PlacedCopies {
     const origin =
       approved !== undefined
         ? approved
+          ? unwrapGitRouteUrl(approved)
+          : approved
         : repoDir && existsSync(repoDir)
-          ? await git(repoDir, ["remote", "get-url", "origin"]).catch(() => "")
+          ? await configuredRemoteUrl(repoDir, "origin")
           : undefined;
     if (!origin) throw new NoOriginError(`${name} has no origin to clone it from.`);
     return { origin: withoutSignIn(origin), name };

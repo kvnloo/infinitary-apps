@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-refresh-local-git-port",
+      "kind": "fix",
+      "title": "Merge cards use the current local git endpoint port after it changes",
+      "body": "Reading a project's remote address no longer saves the app's temporary local git port, and remote git reads during merge-card preparation redirect any previously saved local git port to the current endpoint instead of failing to connect.",
+      "area": "cards",
+      "noPicture": "No visual UI change; fixes remote git endpoint resolution during merge-card preparation.",
+      "noDocsSite": "Bug fix for local git endpoint port changes; no docs-site change needed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

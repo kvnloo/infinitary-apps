@@ -34,6 +34,7 @@ import { forgeAuthRequired } from "./forgeAuth";
 import {
   APP_GIT_EMAIL,
   APP_GIT_NAME,
+  configuredRemoteUrl,
   git,
   gitFailure,
   inheritWorktreeRemotes,
@@ -1090,7 +1091,7 @@ export class WorkspaceService {
         fetch: "none",
       };
     }
-    const origin = await git(repo, ["remote", "get-url", remoteName]).catch(() => "");
+    const origin = await configuredRemoteUrl(repo, remoteName);
     const name = configured ?? (await defaultBranchName(repo));
     let fetch: DispatchBase["fetch"] = fetchFirst ? "fetched" : "none";
     let fetchError: string | undefined;

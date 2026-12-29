@@ -6,6 +6,7 @@ import {
   type UpdateStatus,
 } from "@shared/update";
 import { UPDATE_LATER, UPDATE_PROBLEMS } from "@shared/updateWords";
+import { unwrapGitRouteUrl } from "../hostEnv";
 import { REMOTE_TIMEOUT_MS, git as runGit } from "../workspace/git";
 import { requestSourceUpdate, type StarterSession } from "./devStarter";
 import type { InstalledUpdateChecker } from "./updateChecker";
@@ -139,7 +140,11 @@ export function createSourceUpdateChecker(options: SourceUpdateOptions): Install
       .split(/\s+/)
       .map(Number);
     const edited = (await git(["status", "--porcelain", "--untracked-files=no"])).trim() !== "";
-    const remoteUrl = (await quiet(["remote", "get-url", remote])) ?? "";
+    const remoteUrl = unwrapGitRouteUrl(
+      (await quiet(["config", "--get", `remote.${remote}.url`])) ??
+        (await quiet(["remote", "get-url", remote])) ??
+        "",
+    );
     return {
       kind: "following",
       head,
