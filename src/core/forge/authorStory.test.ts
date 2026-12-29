@@ -102,4 +102,30 @@ describe("the author's own story in a description", () => {
     expect(readAuthorStory(authorDescription("gitlab"), "github")).toBeUndefined();
     expect(readAuthorStory(authorDescription("github"), "gitlab")).toBeUndefined();
   });
+
+  // Outside issue #3382: new descriptions join raised risk with a plain hyphen (no em dash),
+  // while existing descriptions written by earlier versions with an em dash still read back.
+  it("writes a plain hyphen on the risk line and still reads older em-dash descriptions (#3382)", () => {
+    const text = authorDescription("github");
+    expect(text).toContain("Risk above low: Blast radius, medium \\- Every card draws this footer");
+    expect(text).not.toContain("\u2014");
+
+    const legacy = text.replace(
+      "Risk above low: Blast radius, medium \\- Every card draws this footer",
+      "Risk above low: Blast radius, medium — Every card draws this footer",
+    );
+    expect(legacy).not.toBe(text);
+    const parsed = readAuthorStory(legacy, "github");
+    expect(parsed?.risk[0]).toMatchObject({
+      level: "medium",
+      why: "Every card draws this footer.",
+    });
+
+    // An arbitrary separator is still rejected as a hand edit.
+    const tampered = text.replace(
+      "Risk above low: Blast radius, medium \\- Every card draws this footer",
+      "Risk above low: Blast radius, medium :: Every card draws this footer",
+    );
+    expect(readAuthorStory(tampered, "github")).toBeUndefined();
+  });
 });

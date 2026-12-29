@@ -397,10 +397,12 @@ function riskOf(reader: Reader): Pick<AuthorStory, "riskLine" | "risk"> {
   // The open line is worked out from the table, so a level edited in one place shows here.
   const raised = risk.filter((each) => each.level !== "low");
   // i18n-exempt: the line as the description holds it
-  const worked = raised.length
-    ? `Risk above low: ${raised.map((each) => `${each.label}, ${each.level} — ${each.why}`).join("; ")}`
-    : "Risk: low in every dimension.";
-  if (riskLine !== worked) no();
+  const worked = (separator: string) =>
+    raised.length
+      ? `Risk above low: ${raised.map((each) => `${each.label}, ${each.level}${separator}${each.why}`).join("; ")}`
+      : "Risk: low in every dimension.";
+  // Accept both the plain hyphen written now and the em dash older versions wrote on existing requests.
+  if (riskLine !== worked(" - ") && riskLine !== worked(" — ")) no();
   return { riskLine, risk };
 }
 

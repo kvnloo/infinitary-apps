@@ -48,9 +48,9 @@ export class StoryReconciliation {
     at: StoryRequest,
     which: WhichChange | undefined,
     recovery?: PresentationRecovery,
-    observed?: ForgeChange,
+    observed?: ForgeChange | null,
   ): Promise<ForgeChange | undefined> {
-    const found = observed ?? (await forge.changeFor(branch, which));
+    const found = observed !== undefined ? observed : await forge.changeFor(branch, which);
     const ledger = this.host.ledgerAt(story.taskId, branch, at);
     const words = hostWords(forge);
     const written = [publication.region, ledger.published?.region];

@@ -530,7 +530,9 @@ export class MergeCardSteps {
     const done = (ledgered: typeof current, read: ForgeChange | null) =>
       onBranch(read)
         ? ledgered?.completion?.revision === shown && ledgered.completion.head === head
-        : ledgered?.published?.revision === shown && ledgered.publication?.state === "confirmed";
+        : ledgered?.published?.revision === shown &&
+          ledgered.publication?.state === "confirmed" &&
+          (read?.number === undefined || ledgered.published.number === read.number);
     const published = open !== null && done(current, open);
     if (!published) {
       const answer = await this.publication.open(

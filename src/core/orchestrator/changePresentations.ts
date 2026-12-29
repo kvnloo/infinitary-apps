@@ -63,7 +63,12 @@ import type { PublicationOpening } from "./publicationOpening";
 import { nativeAssets, receiptMatches, StoryAttachments } from "./storyAttachments";
 import { completionWayOut, pushFirst, STORY_SHRINK, storyMergeCard } from "./storyCard";
 import { hostWords } from "./storyHostWords";
-import { offerStory, type StoryOffer } from "./storyOffer";
+import {
+  type ClosedReplacement,
+  closedReplacement,
+  offerStory,
+  type StoryOffer,
+} from "./storyOffer";
 import { renameFor, StoryReconciliation } from "./storyReconcile";
 import { checkRetained, hash } from "./storyRetainedMedia";
 import { keptRevisions, sameStoryWords, shownRevision } from "./storyRevisions";
@@ -78,6 +83,7 @@ export type PresentationLedger = Pick<TaskService, "get"> & {
     | "presentationFor"
     | "presentationsOn"
     | "offerPresentation"
+    | "revertOfferedPresentation"
     | "updateChangePresentation"
     | "afterMergeRefusal"
     | "afterMergeShown"
@@ -440,7 +446,7 @@ export class ChangePresentations {
 
   private async publishLocked(
     taskId: string,
-    { revision, at: offered, which }: StoryOffer,
+    { revision, at: offered, which: offeredWhich, sourceAt }: StoryOffer,
     forge: Forge,
     branch: string,
     title: string,
@@ -454,7 +460,8 @@ export class ChangePresentations {
     // Named by its number once the request has one, so a reading that selects another of the
     // branch's changes meanwhile moves no write.
     let at = offered;
-    const story = this.current(taskId, branch, revision, at);
+    let which = offeredWhich;
+    const story = this.current(taskId, branch, revision, sourceAt ?? at);
     if (story.version === 2 && title !== story.title)
       throw new Error("Use the saved title for the pull request and merge card.");
     if (!hostedPresentation(story.destination)) {
@@ -512,6 +519,7 @@ export class ChangePresentations {
         );
     };
     let ledger = this.ledgerAt(taskId, branch, at);
+    let replacing: ClosedReplacement | undefined;
     if (ledger.publication && ledger.publication.state !== "confirmed") {
       if (recovery?.squash)
         throw new Error("Resolve the uncertain publication before reconciling its squash message.");
@@ -519,20 +527,38 @@ export class ChangePresentations {
       // Its original head stays on the receipt; completion still needs a current story.
       if (!samePresentationDestination(destination, await storyDestination(forge)))
         throw new Error("The publication destination or audience changed.");
-      const reconciled = await this.reconciliation.reconcile(
-        story,
-        ledger.publication,
-        forge,
-        branch,
-        at,
-        which,
-        recovery,
-      );
-      // A reconciled write is this revision's; words around it still need their own change.
-      if (reconciled && ledger.publication.revision === revision && !around) return reconciled;
-      ledger = this.ledgerAt(taskId, branch, at);
+      let preRead: ForgeChange | null | undefined;
+      if (ledger.publication.number !== undefined && !inherited && !around) {
+        preRead = await forge.changeFor(branch, which);
+        if (preRead && preRead.number !== ledger.publication.number)
+          replacing = await closedReplacement(
+            this.options.tasks,
+            taskId,
+            branch,
+            ledger,
+            ledger.publication.number,
+            preRead,
+            forge,
+            opening,
+          );
+      }
+      if (!replacing) {
+        const reconciled = await this.reconciliation.reconcile(
+          story,
+          ledger.publication,
+          forge,
+          branch,
+          at,
+          which,
+          recovery,
+          preRead,
+        );
+        // A reconciled write is this revision's; words around it still need their own change.
+        if (reconciled && ledger.publication.revision === revision && !around) return reconciled;
+        ledger = this.ledgerAt(taskId, branch, at);
+      }
     }
-    const existing = await forge.changeFor(branch, which);
+    const existing = replacing ? replacing.change : await forge.changeFor(branch, which);
     requireSelected(existing);
     if (recovery?.squash) {
       if (
@@ -560,7 +586,7 @@ export class ChangePresentations {
       return existing;
     }
 
-    if (existing && !ledger.published && ledger.publication?.retryOpening) {
+    if (!replacing && existing && !ledger.published && ledger.publication?.retryOpening) {
       const reconciled = await this.reconciliation.reconcile(
         story,
         ledger.publication,
@@ -579,6 +605,7 @@ export class ChangePresentations {
     // app (INF-7519): the story joins it below its own description. On a contributor's review the
     // body read is a comment already naming this task's story, which no record says the app wrote.
     if (
+      !replacing &&
       existing &&
       !ledger.published &&
       !ledger.reconciled &&
@@ -591,30 +618,77 @@ export class ChangePresentations {
         `The published ${words.change} is no longer open. Publication stops; close this task or deliberately reopen that same ${words.change} on ${words.place}.`,
       );
     const knownNumber = ledger.published?.number ?? ledger.reconciled?.number;
-    if (existing && knownNumber !== undefined && existing.number !== knownNumber)
-      throw new Error(
-        `Another ${words.change} is open for this branch. Publication stops rather than replacing the named ${words.change}.`,
+    if (!replacing && existing && knownNumber !== undefined && existing.number !== knownNumber) {
+      replacing =
+        !inherited && !around
+          ? await closedReplacement(
+              this.options.tasks,
+              taskId,
+              branch,
+              ledger,
+              knownNumber,
+              existing,
+              forge,
+              opening,
+            )
+          : undefined;
+      if (!replacing)
+        throw new Error(
+          `Another ${words.change} is open for this branch. Publication stops rather than replacing the named ${words.change}.`,
+        );
+    }
+    // A sibling source ledger is only valid when following a closed pull request's replacement.
+    if (sourceAt && !replacing) this.current(taskId, branch, revision, at);
+    // An earlier replacement write onto this pull request may have stopped uncertain while the
+    // task's current number still named the closed one: reconcile that replacement ledger first,
+    // without moving a newer revision off the source ledger before pre-flight checks pass.
+    let replacingOwned = replacing?.owned;
+    if (
+      replacing &&
+      replacingOwned?.publication &&
+      replacingOwned.publication.state !== "confirmed"
+    ) {
+      if (!samePresentationDestination(destination, await storyDestination(forge)))
+        throw new Error("The publication destination or audience changed.");
+      const targetAt = replacing.nextAt;
+      const targetWhich = { number: replacing.change.number };
+      const reconciled = await this.reconciliation.reconcile(
+        story,
+        replacingOwned.publication,
+        forge,
+        branch,
+        targetAt,
+        targetWhich,
+        recovery,
+        replacing.change,
       );
+      if (reconciled && replacingOwned.publication.revision === revision && !around)
+        return reconciled;
+      replacingOwned = this.ledgerAt(taskId, branch, targetAt);
+    }
+    // Pre-flight against the replacement ledger (or a fresh view) so a refusal leaves storage untouched.
+    const view: ChangePresentationRecord = replacing
+      ? (replacingOwned ?? {
+          ...ledger,
+          publication: undefined,
+          published: undefined,
+          reconciled: undefined,
+        })
+      : ledger;
     // INF-497: changing only the words around the published story keeps its region byte for byte.
-    const kept = around && ledger.published?.revision === revision ? ledger.published : undefined;
+    const kept =
+      !replacing && around && view.published?.revision === revision ? view.published : undefined;
     await this.validateCurrent(story, forge, branch, remoteOnly);
     if (story.liveValidation?.verdict || this.proof.repairGate(taskId, story.head))
       this.proof.currentValidation(taskId, story);
     // A person's rename stops the story before any file is sent, not only before the write.
-    renameFor(story, ledger, existing, forge, title);
+    renameFor(story, view, existing, forge, title);
     const previousRegion =
-      recovery?.replaceRegion ?? ledger.reconciled?.region ?? ledger.published?.region;
-    if (opening?.record && !ledger.pipelineRecord) {
-      this.options.tasks.delivery.updateChangePresentation(
-        taskId,
-        (kept) => ({ ...this.required(kept), pipelineRecord: true }),
-        branch,
-        at,
-      );
-      ledger = this.ledgerAt(taskId, branch, at);
-    }
+      replacing && !replacingOwned
+        ? undefined
+        : (recovery?.replaceRegion ?? view.reconciled?.region ?? view.published?.region);
     // The app's own texts that may stand in the description now.
-    const written = [ledger.publication?.region, ledger.published?.region];
+    const written = [view.publication?.region, view.published?.region];
     // INF-1793, INF-7476: on github.com a Careful version's record ends the app's own region,
     // only where the project's checks read it or a crewmate asked for it.
     const attests = opening?.attests?.(story.head) ?? false;
@@ -625,7 +699,10 @@ export class ChangePresentations {
     const recorded =
       destination.host === "github.com" &&
       attests &&
-      (ledger.pipelineRecord === true || ((await forge.checksReadRecord?.()) ?? false));
+      (view.pipelineRecord === true ||
+        ledger.pipelineRecord === true ||
+        opening?.record === true ||
+        ((await forge.checksReadRecord?.()) ?? false));
     const attested = (rendered: string): string => {
       const region = recorded
         ? `${rendered}\n\n${pipelineAttestationSection(story.head, story.liveValidation)}`
@@ -637,9 +714,12 @@ export class ChangePresentations {
       return [start, forge.storyDisclosure, title, region, end].filter(Boolean).join("\n\n");
     };
     // A reviewed story alone is found as shown; a reviewed whole description keeps every word.
-    const reviewed = recovery?.replaceRegion
-      ? storyAlone(recovery.replaceRegion, taskId, written)
-      : ledger.reconciled?.story === true;
+    const reviewed =
+      replacing && !replacingOwned
+        ? false
+        : recovery?.replaceRegion
+          ? storyAlone(recovery.replaceRegion, taskId, written)
+          : view.reconciled?.story === true;
     const findable = reviewed ? [...written, previousRegion] : written;
     const bodyFor = (region: string, current: ForgeChange | null): string => {
       if (around && !current)
@@ -692,8 +772,16 @@ export class ChangePresentations {
         ),
       existing,
     );
+    const originAt = sourceAt ?? at;
     opening?.beforePublish?.(story.head);
-    const urls = await this.attachments.upload(story, branch, forge, destination, recovery, at);
+    const urls = await this.attachments.upload(
+      story,
+      branch,
+      forge,
+      destination,
+      recovery,
+      originAt,
+    );
     // Uploading may have taken time. No write until code, destination and all retained files still match.
     await this.validateCurrent(story, forge, branch, remoteOnly);
     const region =
@@ -701,23 +789,27 @@ export class ChangePresentations {
       attested(
         presentationMarkdown(story, urls, existing ? checks : "pending", this.records(taskId)),
       );
-    const fresh = await forge.changeFor(branch, which);
+    const fresh = await forge.changeFor(
+      branch,
+      replacing ? { number: replacing.change.number } : which,
+    );
     if (existing?.number !== fresh?.number)
       throw new Error(`The ${words.change} changed during publication. Read it again.`);
     if (fresh && fresh.headSha !== story.head)
       throw new Error("The pushed code does not match this story.");
     // A person may have added words during upload. Recheck before any description write.
     const body = bodyFor(region, fresh);
-    const rename = renameFor(story, ledger, fresh, forge, title);
+    const rename = renameFor(story, view, fresh, forge, title);
     if (
+      !around &&
       fresh &&
       body === fresh.body &&
       rename === undefined &&
-      ledger.published?.revision === revision
+      view.published?.revision === revision
     )
       return fresh;
     const observed =
-      inherited || ledger.published?.revision === revision ? ledger.published : undefined;
+      inherited || view.published?.revision === revision ? view.published : undefined;
     const publication: PresentationPublication = {
       revision,
       head: story.head,
@@ -735,6 +827,31 @@ export class ChangePresentations {
       ...(fresh?.number ? { number: fresh.number } : {}),
       ...((fresh ? fresh.base : opening?.base) ? { base: fresh ? fresh.base : opening?.base } : {}),
     };
+    const priorLedgerPublication = view.publication;
+    let offeredReplacement:
+      | { targetAt: StoryRequest; sourceAt: StoryRequest; dropTargetLedger: boolean }
+      | undefined;
+    if (replacing) {
+      const dropTargetLedger = replacingOwned === undefined;
+      this.options.tasks.delivery.offerPresentation(taskId, branch, revision, replacing.nextAt);
+      offeredReplacement = {
+        targetAt: replacing.nextAt,
+        sourceAt: originAt,
+        dropTargetLedger,
+      };
+      at = replacing.nextAt;
+      which = { number: replacing.change.number };
+      ledger = this.ledgerAt(taskId, branch, at);
+    }
+    if (opening?.record && !ledger.pipelineRecord) {
+      this.options.tasks.delivery.updateChangePresentation(
+        taskId,
+        (kept) => ({ ...this.required(kept), pipelineRecord: true }),
+        branch,
+        at,
+      );
+      ledger = this.ledgerAt(taskId, branch, at);
+    }
     this.options.tasks.delivery.updateChangePresentation(
       taskId,
       (record) => ({
@@ -783,18 +900,29 @@ export class ChangePresentations {
         );
       await this.confirm(taskId, branch, { ...publication, number: read.number }, at);
     } catch (error) {
-      this.options.tasks.delivery.updateChangePresentation(
-        taskId,
-        (record) => ({
-          ...this.required(record),
-          publication:
-            error instanceof ForgeWriteError && error.outcome === "failed"
-              ? ledger.publication
-              : { ...publication, state: "uncertain" },
-        }),
-        branch,
-        at,
-      );
+      if (error instanceof ForgeWriteError && error.outcome === "failed" && offeredReplacement) {
+        this.options.tasks.delivery.revertOfferedPresentation(
+          taskId,
+          branch,
+          revision,
+          offeredReplacement.targetAt,
+          offeredReplacement.sourceAt,
+          offeredReplacement.dropTargetLedger,
+        );
+      } else {
+        this.options.tasks.delivery.updateChangePresentation(
+          taskId,
+          (record) => ({
+            ...this.required(record),
+            publication:
+              error instanceof ForgeWriteError && error.outcome === "failed"
+                ? priorLedgerPublication
+                : { ...publication, state: "uncertain" },
+          }),
+          branch,
+          at,
+        );
+      }
       throw error;
     }
     // The story is the app's and is confirmed; the words around it are a person's too.

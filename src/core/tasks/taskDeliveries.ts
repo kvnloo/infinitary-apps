@@ -601,6 +601,64 @@ export class TaskDeliveries {
   }
 
   /**
+   * Undo an `offerPresentation` split after a definite forge write failure so no unpublished
+   * replacement ledger stays behind without a number (#3382).
+   */
+  revertOfferedPresentation(
+    id: string,
+    branch: string,
+    revision: number,
+    targetRequest: StoryRequest,
+    sourceRequest: StoryRequest,
+    dropTargetLedger: boolean,
+  ): void {
+    this.writer.write(() => {
+      const record = this.writer.mustGet(id);
+      if (record.status === "done" || record.status === "dropped") return;
+      const { target, forkNumber } = storyPlace(record, branch);
+      const stories = branchStories(record.delivery, record.branch, target, forkNumber);
+      const offered = storyKeptFor(stories, targetRequest);
+      if (!offered) return;
+      const source = storyKeptFor(stories, sourceRequest);
+      const story = offered.revisions.find((item) => item.revision === revision);
+      const restoredSource =
+        source && source !== offered && story
+          ? {
+              ...source,
+              revisions: source.revisions.some((item) => item.revision === revision)
+                ? source.revisions
+                : [...source.revisions, story].sort((a, b) => a.revision - b.revision),
+              receipts: [
+                ...source.receipts,
+                ...offered.receipts.filter(
+                  (receipt) => !source.receipts.some((own) => sameReceipt(own, receipt)),
+                ),
+              ],
+            }
+          : source;
+      const drop = dropTargetLedger && !offered.published && !offered.reconciled;
+      const carriedOnTarget = [offered.published, offered.completion].some(
+        (sent) => sent?.revision === revision,
+      );
+      const keptTarget: ChangePresentationRecord | null = drop
+        ? null
+        : {
+            ...offered,
+            publication: offered.published,
+            revisions: carriedOnTarget
+              ? offered.revisions
+              : offered.revisions.filter((item) => item.revision !== revision),
+          };
+      const nextLedgers = storyLedgers(record.delivery).flatMap((ledger) => {
+        if (ledger === offered) return keptTarget ? [keptTarget] : [];
+        if (ledger === source && restoredSource) return [restoredSource];
+        return [ledger];
+      });
+      this.keepStories(record, nextLedgers);
+    })();
+  }
+
+  /**
    * Move the story of the change on `from`, never sent anywhere, to the
    * existing branch `to` (INF-3995): open_change names that branch at the
    * very version the story was prepared for while the working copy has

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "replaced-pr-and-risk-separator",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Merge cards follow a replaced pull request and risk lines drop the em dash",
+      "body": "When a pull request that carried a task's story is closed without merging and a fresh pull request opens on the same branch and base, publishing the story and showing the merge card now follow the new pull request instead of stopping on the closed one. Still-open, merged, pinned, or differently targeted pull requests continue to refuse as before. The raised risk line in published pull request descriptions also uses a plain hyphen instead of an em dash.",
+      "noPicture": "No screen changes: pull request publication follows the replacement request and formats its risk line with a plain hyphen.",
+      "noDocsSite": "Pull request publication already describes following a task's change on its branch; this fixes the refusal after a closed pull request is replaced and replaces the em dash in the risk line.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

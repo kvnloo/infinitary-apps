@@ -553,6 +553,21 @@ describe("version-two stories read in two tiers", () => {
       "## Checked\n\n| Checks run | Result |\n| --- | --- |\n| Recording | Both players remain whole\\. |\n\n<details>\n<summary>How it was checked</summary>",
     );
   });
+
+  // Outside issue #3382: the risk summary line uses a plain hyphen rather than an em dash.
+  it("joins raised risk levels and reasons with a plain hyphen and no em dash (#3382)", () => {
+    const selected = tiered();
+    selected.risk = {
+      ...selected.risk,
+      behavior: { level: "medium", why: "Touches every card footer." },
+      blast: { level: "high", why: "Shared layout wrapper." },
+    };
+    const body = presentationMarkdown(selected, urls, "passed");
+    expect(body).toContain(
+      "Risk above low: Blast radius, high \\- Shared layout wrapper\\.; Behavior, medium \\- Touches every card footer\\.",
+    );
+    expect(body).not.toContain("\u2014");
+  });
 });
 
 // INF-497 (the captain on INF-100's PR #138): correct only the words around a

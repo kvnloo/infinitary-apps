@@ -112,7 +112,11 @@ With no `base` it is for the pull request the task already names on the branch.
 Every later reader of a known change - checks, readiness, the merge and its story, a batch's line - asks by its number (`ChangeContext.openRequest`), because a host can move a pull request onto another base after it opens.
 
 Each open pull request keeps a saved story of its own (`docs/task-record.md`, "A task's change"), and `offerStory` (`src/core/orchestrator/storyOffer.ts`) picks whose a publication writes.
-A story whose own pull request was onto the named base and has closed still answers for that base, so the call says it is no longer open rather than opening another.
+A story whose own pull request was onto the named base and has closed still answers for that base,
+so the call says it is no longer open rather than opening another;
+once a fresh open pull request on the same branch and base replaces a closed,
+unmerged one,
+publication follows the replacement on a ledger of its own while keeping the closed record intact.
 The pull request opened or read last is the task's current one; its merge leaves the others open, and discarding the work closes every one its stories name.
 
 Evidence: `src/core/forge/changeLookup.bounded.test.ts` (each host's own adapter over every list of up to three open requests), `src/core/orchestrator/branchOntoBases.bounded.test.ts` (every three-step order of offers onto two bases and none) and `branchOntoBases.test.ts`.
