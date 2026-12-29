@@ -12,6 +12,7 @@
     "other": "Todas las directrices ({count})"
   },
   "knowledgePanelAllProjects": "Todos los proyectos",
+  "knowledgePanelAlsoAppliesHere": "También se aplica aquí",
   "knowledgePanelAppliesTo": "Se aplica a",
   "knowledgePanelAskAboutThis": "Preguntar sobre esto",
   "knowledgePanelAskClaim": "¿Qué debería saber sobre la afirmación «{sentence}» ({finding}, versión {revision})? ",
@@ -235,6 +236,7 @@
   "knowledgePanelPrevious": "Anterior",
   "knowledgePanelPrivateCollection": "Privada",
   "knowledgePanelProject": "Proyecto",
+  "knowledgePanelProjectEmpty": "No hay directrices para este proyecto.",
   "knowledgePanelRange": "{first}–{last} de {total}",
   "knowledgePanelReadCurrent": "Leer la versión actual",
   "knowledgePanelReadRevision": "Leer la versión {revision}",

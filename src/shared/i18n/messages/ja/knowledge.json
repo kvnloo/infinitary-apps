@@ -10,6 +10,7 @@
     "other": "すべての方針（{count}件）"
   },
   "knowledgePanelAllProjects": "すべてのプロジェクト",
+  "knowledgePanelAlsoAppliesHere": "ここにも適用",
   "knowledgePanelAppliesTo": "適用範囲",
   "knowledgePanelAskAboutThis": "これについて質問",
   "knowledgePanelAskClaim": "主張「{sentence}」（{finding}、改訂 {revision}）について知っておくべきことは？ ",
@@ -205,6 +206,7 @@
   "knowledgePanelPrevious": "前へ",
   "knowledgePanelPrivateCollection": "個人用",
   "knowledgePanelProject": "プロジェクト",
+  "knowledgePanelProjectEmpty": "このプロジェクトの方針はありません。",
   "knowledgePanelRange": "{total}件中{first}–{last}",
   "knowledgePanelReadCurrent": "最新の改訂を読む",
   "knowledgePanelReadRevision": "改訂 {revision} を読む",

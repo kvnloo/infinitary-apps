@@ -10,6 +10,7 @@
     "other": "全部 {count} 条指引"
   },
   "knowledgePanelAllProjects": "所有项目",
+  "knowledgePanelAlsoAppliesHere": "同样适用于此",
   "knowledgePanelAppliesTo": "适用于",
   "knowledgePanelAskAboutThis": "就此提问",
   "knowledgePanelAskClaim": "关于论断“{sentence}”（{finding}，修订 {revision}），我应该了解什么？ ",
@@ -205,6 +206,7 @@
   "knowledgePanelPrevious": "上一页",
   "knowledgePanelPrivateCollection": "私人",
   "knowledgePanelProject": "项目",
+  "knowledgePanelProjectEmpty": "此项目没有指引。",
   "knowledgePanelRange": "第 {first}–{last} 个，共 {total} 个",
   "knowledgePanelReadCurrent": "阅读当前修订",
   "knowledgePanelReadRevision": "阅读修订 {revision}",

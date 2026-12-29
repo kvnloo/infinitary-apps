@@ -13,6 +13,7 @@
     "other": "Все указания ({count})"
   },
   "knowledgePanelAllProjects": "Все проекты",
+  "knowledgePanelAlsoAppliesHere": "Действует и здесь",
   "knowledgePanelAppliesTo": "Относится к",
   "knowledgePanelAskAboutThis": "Спросить об этом",
   "knowledgePanelAskClaim": "Что мне нужно знать об утверждении «{sentence}» ({finding}, редакция {revision})? ",
@@ -250,6 +251,7 @@
   "knowledgePanelPrevious": "Назад",
   "knowledgePanelPrivateCollection": "Личная",
   "knowledgePanelProject": "Проект",
+  "knowledgePanelProjectEmpty": "Для этого проекта нет указаний.",
   "knowledgePanelRange": "{first}–{last} из {total}",
   "knowledgePanelReadCurrent": "Прочитать текущую редакцию",
   "knowledgePanelReadRevision": "Прочитать редакцию {revision}",

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "knowledge-panel-follows-project-filter",
+      "kind": "improvement",
+      "area": "other",
+      "title": "Knowledge panel Directions now follow the window's project filter",
+      "body": "When you pick a project in the top bar's project filter, the Knowledge panel now shows that project's directions on top (across every repository in a multi-repository project) and lists Everywhere and First mate only directions in a separate group underneath. Both the collapsed count beside Knowledge and the directions link count follow the filter. Picking All projects lists every direction as before.",
+      "noPicture": "The Knowledge panel keeps its compact four-line rail layout and adds a quiet separator group only when narrowed to one project.",
+      "noDocsSite": "The docs site's Knowledge page describes the Knowledge browser card and does not describe the right-rail Knowledge panel.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -17,6 +17,7 @@ It is there while a collection holds an entry or the collection cannot be read; 
   Each line is `--text-sm` `--fg-2`, ellipsized; cut words appear whole in the app's rest label for pointer and keyboard alike.
   A project direction ends with its project name as a quiet mono `--text-xs` `--fg-3` tag, cut at 88px; a First mate only direction ends with First mate only in the same tag, in the window's language and whole; an Everywhere direction carries no tag.
   A click or Enter opens that direction in the browser's inspector.
+  When the window's project filter picks one project, that project's directions (across all of its repositories) sit on top and Everywhere and First mate only sit below them in their own group under a quiet `Also applies here` label (with a `--line-1` top hairline when project directions sit above it), keeping the four-line cap with one line reserved for the lower group when both hold rows; the collapsed count and `All N directions` follow the filtered total.
 - Under a `--line-1` hairline, two quiet links say All N directions and Graph · N concepts, each only while it holds something.
   They open the Directions list across all projects or the Graph tab respectively.
   Lines and links share one Tab stop; ↑ ↓ Home End move and Enter opens, and F6 lands here.

@@ -13,6 +13,7 @@ How the pill looks and moves is the design skill's `components/core/ProjectFocus
 | A panel's view and pointing | `PanelProps.view.focusedProjectId` and `point.focusProject` (`src/renderer/src/plugins/panelPoint.ts`, `docs/ui-plugins.md`) |
 | The stage's light | `src/renderer/src/character/crew/focusLight.ts` (`lightFrame`), `docs/crew-orbits.md` "The project focus" |
 | Activity's lines | `src/panels/activity/feedRows.ts` (`linesInFocus`), read by the Activity panel from `view.focusedProjectId` |
+| Knowledge's directions | `src/panels/knowledge/panelDirections.ts` (`projectRepoScopes`, `groupFocusedDirections`), read by the Knowledge panel from `view.focusedProjectId` |
 | The conversation's rounds | `readConversation` (`src/core/storage/conversationRead.ts`) reads a page for the request's `projectId`; `conversationFocus` (`src/renderer/src/app/projectFocus.ts`) names it for the Conversation card (`ConversationCard.tsx`) and the strip (`loadStripPage` in `store.ts`, `stripRounds` in `src/shared/conversation.ts`) |
 | The cards held back | `src/shared/projectFocus.ts` (`holdsBack`), read through `focusHoldsBack` by the window's stack in `src/renderer/src/app/stack.ts` (`reconcileStack`, `stackOf`, `shownEntry`) and `src/renderer/src/app/stackActions.ts` (`applyHold`) |
 | The filter a message says | `messageProjectFilter` (`src/renderer/src/app/projectFocus.ts`) fills `focusedProjectId` or `allProjects` on `inf:converse` and `inf:cards:reply`; `projectFilterOf` (`src/core/orchestrator/projectFilter.ts`) reads them, and `CaptainPlaces.fromPhone` says a phone sent it |
@@ -52,6 +53,10 @@ A project with nothing waiting, nothing working and nothing idle reads dimmer.
   A line's task key says its project, because a task's key starts with its project's key and a project's key never changes, so a line about a task the board no longer lists follows the same rule (`linesInFocus`).
   Collapsed, its header shows the newest line it keeps.
 - The card stack holds other projects' cards back (below).
+- Knowledge narrows its Directions to the focused project's repositories,
+  followed by Everywhere and First mate only in their own group underneath,
+  with the panel's direction counts following the filter;
+  All projects lists every direction flat as before.
 - The Conversation card and the strip above the message box show only the rounds about the focused project and those about no project (below, "The conversation").
 - Every project still notifies.
 - A panel set to other projects leaves its rail (below, "Panels and the focus").

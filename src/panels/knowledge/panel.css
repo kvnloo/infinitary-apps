@@ -58,6 +58,25 @@
   max-width: 160px;
 }
 
+.fm-knowledge-panel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fm-knowledge-panel-group[data-separated="true"] {
+  margin-block-start: var(--space-1);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line-1);
+}
+
+.fm-knowledge-panel-group-label {
+  padding-inline: 6px;
+  padding-block: 2px;
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
 .fm-knowledge-panel-links {
   display: flex;
   flex-wrap: wrap;

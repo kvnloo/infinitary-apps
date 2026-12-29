@@ -11,6 +11,7 @@
     "other": "All {count} directions"
   },
   "knowledgePanelAllProjects": "All projects",
+  "knowledgePanelAlsoAppliesHere": "Also applies here",
   "knowledgePanelAppliesTo": "Applies to",
   "knowledgePanelAskAboutThis": "Ask about this",
   "knowledgePanelAskClaim": "What should I know about the claim “{sentence}” ({finding}, revision {revision})? ",
@@ -220,6 +221,7 @@
   "knowledgePanelPrevious": "Previous",
   "knowledgePanelPrivateCollection": "Private",
   "knowledgePanelProject": "Project",
+  "knowledgePanelProjectEmpty": "No directions for this project.",
   "knowledgePanelRange": "{first}–{last} of {total}",
   "knowledgePanelReadCurrent": "Read the current revision",
   "knowledgePanelReadRevision": "Read revision {revision}",

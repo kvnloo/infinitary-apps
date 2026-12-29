@@ -13,6 +13,7 @@
     "other": "Všech {count} zásad"
   },
   "knowledgePanelAllProjects": "Všechny projekty",
+  "knowledgePanelAlsoAppliesHere": "Platí i zde",
   "knowledgePanelAppliesTo": "Platí pro",
   "knowledgePanelAskAboutThis": "Zeptat se na to",
   "knowledgePanelAskClaim": "Co je dobré vědět o tvrzení „{sentence}“ ({finding}, revize {revision})? ",
@@ -250,6 +251,7 @@
   "knowledgePanelPrevious": "Předchozí",
   "knowledgePanelPrivateCollection": "Soukromá",
   "knowledgePanelProject": "Projekt",
+  "knowledgePanelProjectEmpty": "Pro tento projekt nejsou žádné zásady.",
   "knowledgePanelRange": "{first}–{last} z {total}",
   "knowledgePanelReadCurrent": "Přečíst aktuální revizi",
   "knowledgePanelReadRevision": "Přečíst revizi {revision}",

@@ -10,6 +10,7 @@
     "other": "全部 {count} 項指引"
   },
   "knowledgePanelAllProjects": "所有專案",
+  "knowledgePanelAlsoAppliesHere": "同樣適用於此",
   "knowledgePanelAppliesTo": "適用於",
   "knowledgePanelAskAboutThis": "詢問這項",
   "knowledgePanelAskClaim": "關於論斷「{sentence}」（{finding}，修訂 {revision}），我應該知道什麼？ ",
@@ -205,6 +206,7 @@
   "knowledgePanelPrevious": "上一頁",
   "knowledgePanelPrivateCollection": "私人",
   "knowledgePanelProject": "專案",
+  "knowledgePanelProjectEmpty": "這個專案沒有指引。",
   "knowledgePanelRange": "第 {first}–{last} 項，共 {total} 項",
   "knowledgePanelReadCurrent": "閱讀目前的修訂",
   "knowledgePanelReadRevision": "閱讀修訂 {revision}",

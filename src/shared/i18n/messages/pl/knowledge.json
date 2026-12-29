@@ -13,6 +13,7 @@
     "other": "Wszystkie wytyczne: {count}"
   },
   "knowledgePanelAllProjects": "Wszystkie projekty",
+  "knowledgePanelAlsoAppliesHere": "Dotyczy też tutaj",
   "knowledgePanelAppliesTo": "Dotyczy",
   "knowledgePanelAskAboutThis": "Zapytaj o to",
   "knowledgePanelAskClaim": "Co warto wiedzieć o twierdzeniu „{sentence}” ({finding}, rewizja {revision})? ",
@@ -250,6 +251,7 @@
   "knowledgePanelPrevious": "Wstecz",
   "knowledgePanelPrivateCollection": "Prywatna",
   "knowledgePanelProject": "Projekt",
+  "knowledgePanelProjectEmpty": "Brak wytycznych dla tego projektu.",
   "knowledgePanelRange": "{first}–{last} z {total}",
   "knowledgePanelReadCurrent": "Przeczytaj bieżącą rewizję",
   "knowledgePanelReadRevision": "Przeczytaj rewizję {revision}",

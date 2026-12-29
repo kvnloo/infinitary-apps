@@ -12,6 +12,7 @@
     "other": "Toutes les consignes ({count})"
   },
   "knowledgePanelAllProjects": "Tous les projets",
+  "knowledgePanelAlsoAppliesHere": "S’applique aussi ici",
   "knowledgePanelAppliesTo": "S’applique à",
   "knowledgePanelAskAboutThis": "Poser une question à ce sujet",
   "knowledgePanelAskClaim": "Que faut-il savoir sur l’affirmation « {sentence} » ({finding}, révision {revision}) ? ",
@@ -235,6 +236,7 @@
   "knowledgePanelPrevious": "Précédent",
   "knowledgePanelPrivateCollection": "Privée",
   "knowledgePanelProject": "Projet",
+  "knowledgePanelProjectEmpty": "Aucune consigne pour ce projet.",
   "knowledgePanelRange": "{first}–{last} sur {total}",
   "knowledgePanelReadCurrent": "Lire la révision actuelle",
   "knowledgePanelReadRevision": "Lire la révision {revision}",

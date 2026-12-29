@@ -280,6 +280,11 @@ A view of another computer asks the first mate's computer (`reach: "views"`), so
 It takes its place on that rail however many panels the rail already holds.
 The core lists the panel among the first mate's surfaces on the same gate (`listSurfaces`).
 The panel lists up to four active directions in their own words, captain instructions before advice and each group newest first, with project names as quiet tags and a First mate only tag on a captain-scope direction; an Everywhere direction carries no tag, since everyone reads it.
+When the window's project focus picks one project (`docs/project-focus.md`),
+the panel narrows to that project's repository scopes (every repository in a multi-repository project),
+followed in its own group by Everywhere and First mate only directions,
+keeping the four-line height with at least one line reserved for the general group when both hold directions;
+both the collapsed summary count and All N directions follow that filtered total.
 Cut words appear whole in the app’s rest label for pointer and keyboard alike.
 Under a hairline, conditional All N directions and Graph · N concepts links open the corresponding browser tab.
 Collapsed, its header keeps the Knowledge title and says one total beside it as a short summary part (`rail.summarize`), never as a line in the title's place: its directions, or its concepts while there are no directions, since the title and two counts overflow the rail.

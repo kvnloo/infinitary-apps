@@ -10,6 +10,7 @@
     "other": "지침 {count}개 모두"
   },
   "knowledgePanelAllProjects": "모든 프로젝트",
+  "knowledgePanelAlsoAppliesHere": "여기에도 적용됨",
   "knowledgePanelAppliesTo": "적용 대상",
   "knowledgePanelAskAboutThis": "이것에 대해 묻기",
   "knowledgePanelAskClaim": "주장 “{sentence}”({finding}, 수정본 {revision})에 대해 무엇을 알아야 하나요? ",
@@ -205,6 +206,7 @@
   "knowledgePanelPrevious": "이전",
   "knowledgePanelPrivateCollection": "개인",
   "knowledgePanelProject": "프로젝트",
+  "knowledgePanelProjectEmpty": "이 프로젝트에 적용되는 지침이 없어요.",
   "knowledgePanelRange": "{total}개 중 {first}–{last}",
   "knowledgePanelReadCurrent": "현재 수정본 읽기",
   "knowledgePanelReadRevision": "수정본 {revision} 읽기",

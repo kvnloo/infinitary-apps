@@ -333,10 +333,10 @@ export type PanelProject = {
   id: string;
   key: string;
   name: string;
-  /** The managed repository it lives in, by its name - its first one; null for Scratch. */
-  repo: { name: string } | null;
-  /** Every repository it holds, by name, first first; absent from an older app. */
-  repos?: { name: string }[];
+  /** The managed repository it lives in, its first one; null for Scratch. `id` is absent from an older home. */
+  repo: { id?: string; name: string } | null;
+  /** Every repository it holds, first first; absent from an older app. `id` is absent from an older home. */
+  repos?: { id?: string; name: string }[];
   archived: boolean;
   /**
    * Its own tags, alphabetical: which tasks qualify, a revision raised when that changes, and how

@@ -10,6 +10,7 @@
     "other": "Tất cả {count} chỉ dẫn"
   },
   "knowledgePanelAllProjects": "Tất cả dự án",
+  "knowledgePanelAlsoAppliesHere": "Cũng áp dụng ở đây",
   "knowledgePanelAppliesTo": "Áp dụng cho",
   "knowledgePanelAskAboutThis": "Hỏi về mục này",
   "knowledgePanelAskClaim": "Tôi cần biết gì về nhận định “{sentence}” ({finding}, phiên bản {revision})? ",
@@ -205,6 +206,7 @@
   "knowledgePanelPrevious": "Trước đó",
   "knowledgePanelPrivateCollection": "Riêng tư",
   "knowledgePanelProject": "Dự án",
+  "knowledgePanelProjectEmpty": "Không có chỉ dẫn nào cho dự án này.",
   "knowledgePanelRange": "{first}–{last} trên {total}",
   "knowledgePanelReadCurrent": "Đọc phiên bản hiện tại",
   "knowledgePanelReadRevision": "Đọc phiên bản {revision}",

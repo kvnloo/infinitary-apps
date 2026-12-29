@@ -11,6 +11,7 @@
     "other": "Alle {count} Vorgaben"
   },
   "knowledgePanelAllProjects": "Alle Projekte",
+  "knowledgePanelAlsoAppliesHere": "Gilt auch hier",
   "knowledgePanelAppliesTo": "Gilt für",
   "knowledgePanelAskAboutThis": "Danach fragen",
   "knowledgePanelAskClaim": "Was sollte ich über die Aussage „{sentence}“ ({finding}, Revision {revision}) wissen? ",
@@ -220,6 +221,7 @@
   "knowledgePanelPrevious": "Zurück",
   "knowledgePanelPrivateCollection": "Privat",
   "knowledgePanelProject": "Projekt",
+  "knowledgePanelProjectEmpty": "Keine Vorgaben für dieses Projekt.",
   "knowledgePanelRange": "{first}–{last} von {total}",
   "knowledgePanelReadCurrent": "Aktuelle Revision lesen",
   "knowledgePanelReadRevision": "Revision {revision} lesen",
