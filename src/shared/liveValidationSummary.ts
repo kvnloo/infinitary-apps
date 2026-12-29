@@ -128,16 +128,22 @@ export function liveValidationSummary(
     }),
   };
   if (acceptance.label === LIVE_VALIDATION_WORDS.noSurface) summary.rows = [];
-  summary.line = liveValidationLine(summary);
+  const carriedFrom =
+    acceptance.ready && run && head && run.head !== head && sameFiles?.(run.head, head)
+      ? run.head.slice(0, 7)
+      : undefined;
+  summary.line = liveValidationLine(summary, carriedFrom);
   return summary;
 }
 
 /** Shared line for the record, saved story and public description. */
-export function liveValidationLine(summary: LiveValidationSummary): string {
+export function liveValidationLine(summary: LiveValidationSummary, carriedFrom?: string): string {
+  // i18n-exempt: public pull-request description line shared with forge markdown
+  const carried = carriedFrom ? ` (carried over from ${carriedFrom}; identical files)` : "";
   if (
     summary.label === LIVE_VALIDATION_WORDS.noSurface ||
     summary.label === LIVE_VALIDATION_WORDS.awaiting
   )
-    return `${summary.label}. ${summary.reason}`;
-  return `${summary.label}. ${summary.live ?? 0} of ${summary.total ?? summary.rows.length} scenarios driven live in the product.`;
+    return `${summary.label}${carried}. ${summary.reason}`;
+  return `${summary.label}. ${summary.live ?? 0} of ${summary.total ?? summary.rows.length} scenarios driven live in the product${carried}.`;
 }

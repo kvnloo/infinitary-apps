@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "carry-over-live-validation-in-pr-body",
+      "kind": "fix",
+      "title": "Pull request descriptions show carried-over live validation results instead of Awaiting live validation",
+      "body": "When an accepted review and live validation carry over to a new commit with identical files during pull request publication, Infinitary now refreshes the story's live validation summary and Careful review record so both show the accepted live test counts and mark them as carried over from the earlier commit.",
+      "area": "cards",
+      "noPicture": "No visual UI change; updates pull request Markdown text and hidden Careful review attestation.",
+      "noDocsSite": "Bug fix for carried-over live validation during pull request publication; no docs-site change needed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

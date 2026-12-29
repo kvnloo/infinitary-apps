@@ -439,11 +439,12 @@ export class ChangePresentations {
     // Named by its number once the request has one, so a reading that selects another of the
     // branch's changes meanwhile moves no write.
     let at = offered;
-    const story = this.current(taskId, branch, revision, at);
+    let activeRevision = revision;
+    let story = this.current(taskId, branch, activeRevision, at);
     if (story.version === 2 && title !== story.title)
       throw new Error("Use the saved title for the pull request and merge card.");
     if (!hostedPresentation(story.destination)) {
-      if (story.destination.kind !== "branch") throw new Error(localStoryWords(revision));
+      if (story.destination.kind !== "branch") throw new Error(localStoryWords(activeRevision));
       if (around || recovery)
         throw new Error("A pushed branch has no description to replace or reconcile.");
       await this.validatePrepared(story, forge, remoteOnly);
@@ -454,6 +455,17 @@ export class ChangePresentations {
         throw new Error("The pushed branch does not match this story.");
       if (opening?.branchOrigin)
         assertBranchStoryAddress(story.destination, opening.branchOrigin());
+      const refreshed = this.refreshedAwaitingStory(
+        taskId,
+        story,
+        branch,
+        this.ledgerAt(taskId, branch, at),
+        opening,
+        around,
+        recovery,
+      );
+      story = refreshed.story;
+      activeRevision = story.revision;
       opening?.beforePublish?.(story.head);
       // A placed branch is brought home before publication. Preserve the plain
       // forge's first push from there; an already-pushed branch needs no write.
@@ -467,7 +479,7 @@ export class ChangePresentations {
           ...(opening?.source ? { source: opening.source } : {}),
         }));
       await this.validateCurrent(story, forge, branch, remoteOnly);
-      if (this.proof.repairGate(taskId, story.head)) this.proof.currentValidation(taskId, story);
+      if (this.shouldValidateProof(taskId, story)) this.proof.currentValidation(taskId, story);
       if (change.headSha !== story.head)
         throw new Error("The pushed branch does not match this story.");
       await this.save(
@@ -476,9 +488,18 @@ export class ChangePresentations {
         (record) => {
           if (opening?.branchOrigin)
             assertBranchStoryAddress(story.destination, opening.branchOrigin());
+          const required = this.required(record);
           return {
-            ...this.required(record),
-            completion: { revision, head: story.head, contentHash: presentationContentHash(story) },
+            ...required,
+            ...(refreshed.refreshOf !== undefined
+              ? { revisions: [...required.revisions, story] }
+              : {}),
+            completion: {
+              revision: activeRevision,
+              head: story.head,
+              contentHash: presentationContentHash(story),
+              ...(refreshed.refreshOf !== undefined ? { refreshOf: refreshed.refreshOf } : {}),
+            },
           };
         },
         at,
@@ -580,11 +601,24 @@ export class ChangePresentations {
       throw new Error(
         `Another ${words.change} is open for this branch. Publication stops rather than replacing the named ${words.change}.`,
       );
+    const refreshed = this.refreshedAwaitingStory(
+      taskId,
+      story,
+      branch,
+      ledger,
+      opening,
+      around,
+      recovery,
+    );
+    if (refreshed.refreshOf !== undefined) {
+      story = refreshed.story;
+      activeRevision = story.revision;
+    }
     // INF-497: changing only the words around the published story keeps its region byte for byte.
-    const kept = around && ledger.published?.revision === revision ? ledger.published : undefined;
+    const kept =
+      around && ledger.published?.revision === activeRevision ? ledger.published : undefined;
     await this.validateCurrent(story, forge, branch, remoteOnly);
-    if (story.liveValidation?.verdict || this.proof.repairGate(taskId, story.head))
-      this.proof.currentValidation(taskId, story);
+    if (this.shouldValidateProof(taskId, story)) this.proof.currentValidation(taskId, story);
     // A person's rename stops the story before any file is sent, not only before the write.
     renameFor(story, ledger, existing, forge, title);
     const previousRegion =
@@ -698,23 +732,20 @@ export class ChangePresentations {
       fresh &&
       body === fresh.body &&
       rename === undefined &&
-      ledger.published?.revision === revision
+      ledger.published?.revision === activeRevision
     )
       return fresh;
     const observed =
-      inherited || ledger.published?.revision === revision ? ledger.published : undefined;
+      inherited || ledger.published?.revision === activeRevision ? ledger.published : undefined;
+    const refreshOf = inherited?.refreshOf ?? refreshed.refreshOf ?? kept?.refreshOf;
     const publication: PresentationPublication = {
-      revision,
+      revision: activeRevision,
       head: story.head,
       state: "sending",
       region,
       regionHash: hash(region),
       contentHash: inherited?.contentHash ?? kept?.contentHash ?? presentationContentHash(story),
-      ...(inherited
-        ? { refreshOf: inherited.refreshOf }
-        : kept?.refreshOf !== undefined
-          ? { refreshOf: kept.refreshOf }
-          : {}),
+      ...(refreshOf !== undefined ? { refreshOf } : {}),
       ...(story.version === 2 || !fresh ? { title } : {}),
       ...observedSquashSource(forge, story, fresh, observed),
       ...(fresh?.number ? { number: fresh.number } : {}),
@@ -722,10 +753,16 @@ export class ChangePresentations {
     };
     this.options.tasks.delivery.updateChangePresentation(
       taskId,
-      (record) => ({
-        ...this.required(record),
-        publication,
-      }),
+      (record) => {
+        const required = this.required(record);
+        return {
+          ...required,
+          ...(refreshed.refreshOf !== undefined
+            ? { revisions: [...required.revisions, story] }
+            : {}),
+          publication,
+        };
+      },
       branch,
       at,
     );
@@ -768,15 +805,21 @@ export class ChangePresentations {
         );
       await this.confirm(taskId, branch, { ...publication, number: read.number }, at);
     } catch (error) {
+      const rollback = error instanceof ForgeWriteError && error.outcome === "failed";
       this.options.tasks.delivery.updateChangePresentation(
         taskId,
-        (record) => ({
-          ...this.required(record),
-          publication:
-            error instanceof ForgeWriteError && error.outcome === "failed"
-              ? ledger.publication
-              : { ...publication, state: "uncertain" },
-        }),
+        (record) => {
+          const required = this.required(record);
+          return {
+            ...required,
+            ...(rollback && refreshed.refreshOf !== undefined
+              ? {
+                  revisions: required.revisions.filter((item) => item.revision !== activeRevision),
+                }
+              : {}),
+            publication: rollback ? ledger.publication : { ...publication, state: "uncertain" },
+          };
+        },
         branch,
         at,
       );
@@ -860,7 +903,11 @@ export class ChangePresentations {
         !current ||
         (!current.verdict && !this.proof.repairValidationRequired(taskId, newest.head)) ||
         (current.revision === newest.liveValidation.revision &&
-          current.label === newest.liveValidation.label)
+          current.label === newest.liveValidation.label &&
+          current.verdict === newest.liveValidation.verdict &&
+          (current.line === undefined ||
+            newest.liveValidation.line === undefined ||
+            current.line === newest.liveValidation.line))
       )
         return undefined;
       const story = parseStory({
@@ -898,27 +945,36 @@ export class ChangePresentations {
     const record = this.options.tasks.delivery.changePresentation(taskId, branch);
     const named = (record && shownRevision(record, revision)) ?? revision;
     return this.serial(taskId, async () => {
-      const story = this.current(taskId, branch, named);
-      if (story.version === 2 && title !== story.title)
+      const saved = this.current(taskId, branch, named);
+      if (saved.version === 2 && title !== saved.title)
         throw new Error("Use the saved title for the pull request and merge card.");
-      if (localPresentation(story.destination)) throw new Error(localStoryWords(named));
-      if (!hostedPresentation(story.destination))
+      if (localPresentation(saved.destination)) throw new Error(localStoryWords(named));
+      if (!hostedPresentation(saved.destination))
         throw new Error("A batch needs a host that keeps a description.");
-      this.assertBatchable(taskId, story, story.destination, forge);
-      const released = await releaseClosedStoryPull(this.ledger(taskId, branch), forge);
+      this.assertBatchable(taskId, saved, saved.destination, forge);
+      const ledger = this.ledger(taskId, branch);
+      const released = await releaseClosedStoryPull(ledger, forge);
+      const refreshed = this.refreshedAwaitingStory(taskId, saved, branch, ledger, opening);
+      const story = refreshed.story;
       await this.validateCurrent(story, forge, branch);
-      if (story.liveValidation?.verdict || this.proof.repairGate(taskId, story.head))
-        this.proof.currentValidation(taskId, story);
+      if (this.shouldValidateProof(taskId, story)) this.proof.currentValidation(taskId, story);
       opening?.beforePublish?.(story.head);
-      await this.save(taskId, branch, (kept) => ({
-        ...this.required(kept),
-        ...released,
-        completion: {
-          revision: named,
-          head: story.head,
-          contentHash: presentationContentHash(story),
-        },
-      }));
+      await this.save(taskId, branch, (kept) => {
+        const required = this.required(kept);
+        return {
+          ...required,
+          ...released,
+          ...(refreshed.refreshOf !== undefined
+            ? { revisions: [...required.revisions, story] }
+            : {}),
+          completion: {
+            revision: story.revision,
+            head: story.head,
+            contentHash: presentationContentHash(story),
+            ...(refreshed.refreshOf !== undefined ? { refreshOf: refreshed.refreshOf } : {}),
+          },
+        };
+      });
       return { branch, headSha: story.head, url: null, title };
     });
   }
@@ -1135,9 +1191,11 @@ export class ChangePresentations {
   ): ChangePresentation {
     const record = this.ledger(taskId, branch, number);
     const story = record.revisions.at(-1);
+    const named =
+      revision === undefined ? undefined : (shownRevision(record, revision) ?? revision);
     if (story && !hostedPresentation(story.destination)) {
       const ready = readyPresentation(record);
-      if (!ready || ready.head !== head || (revision !== undefined && ready.revision !== revision))
+      if (!ready || ready.head !== head || (named !== undefined && ready.revision !== named))
         throw new Error(
           `The current committed version needs its newest story. Prepare it with ${appTool("prepare_change")}, and on a pushed branch confirm it with ${appTool("open_change")}, before showing its merge card or merging.`,
         );
@@ -1146,14 +1204,14 @@ export class ChangePresentations {
     // Confirmed on its pushed branch, to be published on its batch's pull request.
     if (story && !record.published && !record.publication) {
       const ready = readyPresentation(record);
-      if (ready && ready.head === head && (revision === undefined || ready.revision === revision))
+      if (ready && ready.head === head && (named === undefined || ready.revision === named))
         return story;
     }
     if (!story || (!record.published && revision === undefined))
       throw new Error("The current story has not been published.");
     if (
       !record.published ||
-      (revision !== undefined && story.revision !== revision) ||
+      (named !== undefined && story.revision !== named) ||
       record.publication?.state !== "confirmed" ||
       record.published?.revision !== story.revision ||
       record.published.head !== head ||
@@ -1353,7 +1411,7 @@ export class ChangePresentations {
         published.revision !== newest.revision ||
         (published.revision !== revision && published.refreshOf !== revision)
       )
-        return revision;
+        return shownRevision(record, revision) ?? revision;
       if (published.head === change.headSha) return published.revision;
       const committed = await this.options.head(taskId);
       if (committed !== change.headSha)
@@ -1470,6 +1528,66 @@ export class ChangePresentations {
     const files = await this.options.retakeFiles(story.taskId, story.files, story.head, branch);
     const { files: _files, ...rest } = story;
     return parseStory({ ...rest, ...(files.length ? { files } : {}) });
+  }
+
+  /**
+   * Whether publication must verify the story's validation snapshot against
+   * the current record: whenever the story claims a verdict, the repair gate
+   * applies, OR live validation has already been accepted at `story.head`
+   * (so a stale "Awaiting live validation" snapshot never publishes after
+   * proof is accepted or carried over).
+   */
+  private shouldValidateProof(taskId: string, story: ChangePresentation): boolean {
+    return Boolean(
+      story.liveValidation?.verdict ||
+        (story.liveValidation && this.proof.validationAt(taskId, story.head)?.verdict) ||
+        this.proof.repairGate(taskId, story.head),
+    );
+  }
+
+  /**
+   * Refreshes an awaiting v2 story revision when live validation has since been
+   * accepted at the exact same commit (for example after `carryPassedReview`
+   * matched identical files during `open_change`), saving a new revision
+   * linked back through `refreshOf` so both the description and Careful
+   * review record carry the accepted live counts.
+   */
+  private refreshedAwaitingStory(
+    taskId: string,
+    story: ChangePresentation,
+    branch: string,
+    ledger: ChangePresentationRecord,
+    opening?: PublicationOpening,
+    around?: StoryAround,
+    recovery?: PresentationRecovery,
+  ): { story: ChangePresentation; refreshOf?: number } {
+    if (
+      !opening?.refreshAwaiting ||
+      around ||
+      recovery ||
+      story.version !== 2 ||
+      !story.liveValidation ||
+      story.liveValidation.verdict ||
+      (ledger.publication && ledger.publication.state !== "confirmed")
+    )
+      return { story };
+    const current = this.proof.validationAt(taskId, story.head);
+    if (!current?.verdict) return { story };
+    const refreshed = parseStory({
+      ...story,
+      revision: this.nextRevision(taskId, branch),
+      liveValidation: this.proof.storyValidation(taskId, story.head, story.validationRows),
+    });
+    const priorRefreshOf =
+      ledger.published?.revision === story.revision
+        ? ledger.published.refreshOf
+        : ledger.completion?.revision === story.revision
+          ? ledger.completion.refreshOf
+          : undefined;
+    return {
+      story: refreshed,
+      refreshOf: priorRefreshOf ?? story.revision,
+    };
   }
 
   private current(

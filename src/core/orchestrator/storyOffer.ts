@@ -1,8 +1,24 @@
+import type { ChangePresentationRecord } from "@shared/changePresentation";
 import type { Forge, WhichChange } from "../forge";
 import { type StoryRequest, storyKeptFor, storyNumberOf } from "../storage/changeProjection";
 import type { PresentationLedger } from "./changePresentations";
 import type { PublicationOpening } from "./publicationOpening";
 import { shownRevision } from "./storyRevisions";
+
+function offeredRevision(
+  ledger: ChangePresentationRecord | undefined,
+  named: number,
+): number | undefined {
+  if (!ledger) return undefined;
+  const shown = shownRevision(ledger, named);
+  if (shown !== undefined) return shown;
+  const newest = ledger.revisions.at(-1);
+  return newest &&
+    ledger.publication?.revision === newest.revision &&
+    ledger.publication.refreshOf === named
+    ? newest.revision
+    : undefined;
+}
 
 /** The revision a publication sends, the story record it writes and the open request it looks for. */
 export type StoryOffer = { revision: number; at: StoryRequest; which: WhichChange | undefined };
@@ -29,7 +45,7 @@ export async function offerStory(
     const known = number ?? opening?.selectedRequest ?? opening?.known;
     return {
       // INF-2509: the revision the author named stands for the host's republication of it.
-      revision: (ledger && shownRevision(ledger, named)) ?? named,
+      revision: offeredRevision(ledger, named) ?? named,
       at: number !== undefined ? { number } : { base: ledger?.publication?.base ?? opening?.base },
       which: known !== undefined ? { number: known } : undefined,
     };
@@ -39,7 +55,7 @@ export async function offerStory(
   const kept = storyKeptFor(stories, onto);
   const revision =
     [...(kept ? [kept] : []), ...stories]
-      .map((ledger) => shownRevision(ledger, named))
+      .map((ledger) => offeredRevision(ledger, named))
       .find((shown) => shown !== undefined) ?? named;
   if (!kept || storyNumberOf(kept) === undefined)
     for (const ledger of stories) {

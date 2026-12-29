@@ -1012,7 +1012,7 @@ export class ChangePublication {
           forge,
           branch,
           input.title,
-          validationHead ? { beforePublish: beginPublication } : undefined,
+          validationHead ? { beforePublish: beginPublication, refreshAwaiting: true } : undefined,
         );
         // The confirmed branch becomes current as an opened pull request does below, so the
         // checks, the merge card's offer and its approval act on it, not on a selected one.
@@ -1105,6 +1105,7 @@ export class ChangePublication {
               ? {
                   beforePublish: beginPublication,
                   attests: this.context.attestsAt(taskId),
+                  refreshAwaiting: true,
                   ...(prerequisite && !existing ? { draft: hasChangeRequests(forge.kind) } : {}),
                 }
               : {}),

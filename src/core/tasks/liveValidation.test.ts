@@ -886,4 +886,97 @@ describe("reachable live proof", () => {
       `Scenario ${scenario.id} changed since run 1`,
     );
   });
+
+  it("identifies carried-over live validation on an identical-file commit without renaming same-commit runs (#3357)", () => {
+    const headA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const headB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const at = { head: headA, deviceId: null, at: 1 };
+    let state = recordValidation(
+      undefined,
+      {
+        kind: "plan",
+        previousRevision: 0,
+        reason: "One live scenario.",
+        scenarios: [scenario],
+      },
+      at,
+    );
+    state = recordValidation(
+      state,
+      {
+        kind: "run",
+        id: "run-1",
+        head: headA,
+        scenarioRevision: state.scenarioRevision,
+        completion: "complete",
+        verdict: "go",
+        reason: "Scenario passed.",
+        observations: [
+          {
+            scenario: scenario.id,
+            result: "pass",
+            live: true,
+            actual: "Focus stayed in the box.",
+            evidence: ["shot"],
+            standIns: [],
+            unproven: [],
+            attempted: [],
+          },
+        ],
+        evidence: [
+          {
+            id: "shot",
+            description: "Focused composer",
+            file: "shot.png",
+            digest: "d".repeat(64),
+            bytes: 1,
+          },
+        ],
+      },
+      at,
+    );
+    state = recordValidation(
+      state,
+      {
+        kind: "review",
+        head: headA,
+        revision: 1,
+        code: "clear",
+        coverage: "complete",
+        coverageReason: "Covered.",
+        effects: [],
+        omitted: [],
+        verdict: "go",
+        reason: "Verified.",
+      },
+      {
+        ...at,
+        reviewer: "reviewer",
+        assignment: {
+          head: headA,
+          revision: 1,
+          scenarioRevision: state.scenarioRevision,
+          effects: [],
+        },
+      },
+    );
+
+    const direct = liveValidationSummary(state, headA, false);
+    expect(direct?.line).toBe(
+      "Demonstrated for this version. 1 of 1 scenarios driven live in the product.",
+    );
+
+    const carried = liveValidationSummary(
+      state,
+      headB,
+      false,
+      (from, to) => from === headA && to === headB,
+    );
+    expect(carried?.verdict).toBe("go");
+    expect(carried?.live).toBe(1);
+    expect(carried?.total).toBe(1);
+    expect(carried?.line).toBe(
+      `Demonstrated for this version. 1 of 1 scenarios driven live in the product (carried over from ${headA.slice(0, 7)}; identical files).`,
+    );
+  });
 });

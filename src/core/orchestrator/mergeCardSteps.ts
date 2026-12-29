@@ -24,6 +24,7 @@ import {
 } from "./changePublication";
 import { type MergedStory, mergedAheadWords, mergedStory } from "./mergedStory";
 import { sameFilesOf } from "./reviewCarry";
+import { shownRevision } from "./storyRevisions";
 import { carryTakenOverReview } from "./takeoverCarry";
 
 /**
@@ -518,10 +519,16 @@ export class MergeCardSteps {
     // on the card (INF-3730's plain journey), and in a batch it is
     // published on the batch's pull request once approved.
     const onBranch = (read: ForgeChange | null) => !hosted || read?.number === undefined;
-    const done = (ledgered: typeof current, read: ForgeChange | null) =>
-      onBranch(read)
-        ? ledgered?.completion?.revision === shown && ledgered.completion.head === head
-        : ledgered?.published?.revision === shown && ledgered.publication?.state === "confirmed";
+    const resolvedRevision = (ledgered: typeof current) =>
+      (ledgered ? shownRevision(ledgered, shown) : undefined) ?? shown;
+    const done = (ledgered: typeof current, read: ForgeChange | null) => {
+      const targetRevision = resolvedRevision(ledgered);
+      return onBranch(read)
+        ? ledgered?.completion?.revision === targetRevision && ledgered.completion.head === head
+        : ledgered?.published?.revision === targetRevision &&
+            ledgered.publication?.state === "confirmed";
+    };
+    let finalRevision = resolvedRevision(current);
     const published = open !== null && done(current, open);
     if (!published) {
       const answer = await this.publication.open(
@@ -547,6 +554,7 @@ export class MergeCardSteps {
         !done(after, read)
       )
         return stop(read ? "publish" : "pull", answer, "app");
+      finalRevision = resolvedRevision(after);
       const notes = batchConfirmNotes(answer, branch);
       did.push(
         !hosted
@@ -556,6 +564,6 @@ export class MergeCardSteps {
             : `${open ? "Published the story on" : "Opened"} ${changeWords(forge, read)}${open ? "" : " with the story"} and read it back.`,
       );
     }
-    return { did, branch, ready: { revision: shown, title, head, ...target } };
+    return { did, branch, ready: { revision: finalRevision, title, head, ...target } };
   }
 }

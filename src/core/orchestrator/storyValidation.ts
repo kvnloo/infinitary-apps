@@ -85,7 +85,10 @@ export class StoryValidation {
 
   atRepairVersion(story: ChangePresentation, head: string, applicability: string) {
     const next = atVersion(story, head, applicability);
-    return this.repairGate(story.taskId, head)
+    return this.repairGate(story.taskId, head) ||
+      (story.version === 2 &&
+        story.liveValidation !== undefined &&
+        this.validationAt(story.taskId, head)?.verdict !== undefined)
       ? { ...next, liveValidation: this.storyValidation(story.taskId, head, next.validationRows) }
       : next;
   }
@@ -130,7 +133,11 @@ export class StoryValidation {
     if (
       !current ||
       current.revision !== story.liveValidation?.revision ||
-      current.label !== story.liveValidation.label
+      current.label !== story.liveValidation.label ||
+      current.verdict !== story.liveValidation.verdict ||
+      (current.line !== undefined &&
+        story.liveValidation.line !== undefined &&
+        current.line !== story.liveValidation.line)
     )
       throw new Error(
         `${current?.verdict ? `Live validation was accepted (run ${current.revision}, ${current.label}) after this story was prepared${story.liveValidation ? ` from run ${story.liveValidation.revision}, ${story.liveValidation.label}` : ""}.` : "The repair validation record changed after this story was prepared."} Prepare the story again at this version with ${appTool("prepare_change")}, publish it where the branch is pushed, then show its revision.`,

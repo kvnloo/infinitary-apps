@@ -3,6 +3,13 @@ import type { StoryRequest } from "../storage/changeProjection";
 
 /** How `ChangePresentations` opens or updates a change's publication, as its caller asks. */
 export type PublicationOpening = {
+  /**
+   * When true, a v2 story saved while awaiting live validation is refreshed to
+   * a new revision (linked via `refreshOf`) if live validation is now accepted
+   * at `story.head` (for example after `carryPassedReview` matched identical
+   * files in `open_change`).
+   */
+  refreshAwaiting?: boolean;
   draft?: boolean;
   /**
    * Hears the host's answer to an opening before the story is read back: a read-back that
