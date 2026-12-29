@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CARD_MEDIA_PIECE_BYTES } from "@shared/cardPictures";
 import type { CardPicture } from "@shared/cards";
+import { RISK_DIMENSIONS, type RiskDeclaration } from "@shared/risk";
 import { placedTaskFolders } from "@shared/work";
 import { describe, expect, it } from "vitest";
 import { fillMapPart, MAP_DATA } from "../../../tests/helpers/architectureMap";
@@ -318,6 +319,94 @@ describe("a conversation held on a computer that runs work", () => {
       expectBytesEqual(at.home.recordings.get(id) as Buffer, clip);
       const card = at.home.effects.at(-1)?.request.card as { body: string };
       expect(card.body).toContain(`data-inf-sound="app-frame://media/${id}.wav"`);
+    },
+  );
+
+  // Issue #3340 (and #2050): a merge card's sound clips in a story's custom
+  // part travel home over inf:work:media before prepare_change, only when the
+  // home plays sound clips.
+  it.each([
+    { homeChanges: ["story-squash-text", "card-sound-clips"], keeps: true },
+    { homeChanges: ["story-squash-text"], keeps: false },
+  ])(
+    "sends a story's sound clip before prepare_change only to a home that plays one ($homeChanges)",
+    async ({ homeChanges, keeps }) => {
+      const at = await placed({
+        homeChanges,
+        tools: CREWMATE_TOOLS.filter((tool) => tool.name === "prepare_change"),
+        mediaProbe: async ({ contentType }) =>
+          contentType === "audio/mp4"
+            ? { ok: true, width: 0, height: 0, durationMs: 2000 }
+            : { ok: false, reason: "not sound" },
+      });
+      await at.open();
+      const folders = placedTaskFolders(join(at.dataDir, "tasks"), TASK);
+      const clip = readFileSync("tests/fixtures/sound/tone.m4a");
+      const clipPath = join(folders.evidence, "narration.m4a");
+      writeFileSync(clipPath, clip);
+      const partPath = join(folders.cardBodies, "what-changed.html");
+      writeFileSync(
+        partPath,
+        `<p>Voice check.</p><figure data-inf-sound="${clipPath}"><figcaption>After the fix</figcaption></figure>`,
+      );
+      const head = "5ca2d466ee21f9733827383f23df81f3874e0d10";
+      const risk = Object.fromEntries(
+        RISK_DIMENSIONS.map((dimension) => [
+          dimension,
+          { level: "low", why: `The ${dimension} assessment for this fixture.` },
+        ]),
+      ) as RiskDeclaration;
+      model([
+        {
+          tools: [
+            {
+              name: "prepare_change",
+              args: {
+                story: {
+                  title: "fix: keep narration audible",
+                  base: head,
+                  head,
+                  publishable: true,
+                  why: ["Merge cards from a work computer lost their audio clips."],
+                  whatChanged: ["Carry story sound clips before prepare_change."],
+                  whatChangedPart: partPath,
+                  before: ["Audio clips stayed on the work computer."],
+                  after: ["Audio clips travel to the home computer."],
+                  views: [],
+                  noPicture: "Audio change verified by the sound clip.",
+                  checked: [{ check: "Sound clip", result: "Played cleanly." }],
+                  verification: ["Ran the sound transfer check."],
+                  risk,
+                  requiredActions: [],
+                  unfinished: [],
+                },
+              },
+            },
+          ],
+        },
+        { text: "Done." },
+      ]);
+      await at.order("inf:session:prompt", [
+        { orderId: "rows:story-sound", task: TASK, text: "Prepare it." },
+      ]);
+      await at.ended(1);
+
+      if (!keeps) {
+        expect(at.home.effects.map((effect) => effect.channel)).toEqual([]);
+        expect(JSON.stringify(api.requests.at(-1)?.body?.messages)).toContain(
+          "runs an older Infinitary that cannot play a story's sound clips",
+        );
+        return;
+      }
+      expect(at.home.effects.map((effect) => effect.channel)).toEqual([
+        "inf:work:media",
+        "inf:work:prepare-change",
+      ]);
+      expect(at.home.effects[0]?.request).toMatchObject({ extension: "m4a", size: clip.length });
+      const id = String(at.home.effects[0]?.request.id);
+      expectBytesEqual(at.home.recordings.get(id) as Buffer, clip);
+      const story = at.home.effects.at(-1)?.request.input as { whatChangedPart?: string };
+      expect(story.whatChangedPart).toContain(`data-inf-sound="app-frame://media/${id}.m4a"`);
     },
   );
 

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "work-computer-merge-card-sound-clips",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Sound clips on merge cards from a work computer now play",
+      "body": "When a crewmate on a work computer prepares or shows a merge card with sound clips in its custom sections, those audio clips now travel to your home computer alongside the rest of the card's media so pressing Listen plays them on desktop and phone. If the home app is too old to play card sound clips, the story is refused cleanly before anything is sent.",
+      "noPicture": "This fixes missing audio transfer behind the existing Listen button on merge cards, without changing how the card looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

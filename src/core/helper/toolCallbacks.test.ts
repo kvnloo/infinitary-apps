@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { PLACED_COPY_CHUNK_BYTES, workRequests } from "@shared/work";
@@ -268,6 +268,72 @@ describe("toolCallbacks", () => {
     asked.length = 0;
     await current.onShowMergeCard?.(shown);
     expect(asked).toEqual([...files, { channel: "inf:work:show-merge-card" }]);
+  });
+
+  // Issue #3340 (and #2050): a merge card's sound clips in whatChangedPart or
+  // a free section must travel over inf:work:media before the story, once per
+  // unique clip, and only to a home that plays sound clips.
+  it("sends a story's sound clips once before the story only to a home that plays them", async () => {
+    const tasks = new PlacedTasks(scratchDir("infinitary-tool-callbacks-"));
+    const folders = tasks.ensure(TASK);
+    const narration = readFileSync("tests/fixtures/sound/tone.m4a");
+    const echo = readFileSync("tests/fixtures/sound/tone.mp3");
+    const m4aFile = `${TASK}-${createHash("sha256").update(narration).digest("hex").slice(0, 32)}.m4a`;
+    const mp3File = `${TASK}-${createHash("sha256").update(echo).digest("hex").slice(0, 32)}.mp3`;
+    writeFileSync(join(folders.cards, m4aFile), narration);
+    writeFileSync(join(folders.cards, mp3File), echo);
+    const { taskId: _task, revision: _revision, destination: _place, ...saved } = storyFixture();
+    const story = {
+      ...saved,
+      whatChangedPart: `<figure data-inf-sound="app-frame://media/${m4aFile}" data-inf-sound-duration="1000"><figcaption>Before and after</figcaption></figure>`,
+      sections: [
+        {
+          title: "Audio samples",
+          heading: "after" as const,
+          text: "Shared narration and an MP3 sample.",
+          card: `<figure data-inf-sound="app-frame://media/${m4aFile}" data-inf-sound-duration="1000"><figcaption>Repeated clip</figcaption></figure><figure data-inf-sound="app-frame://media/${mp3File}" data-inf-sound-duration="1000"><figcaption>Second clip</figcaption></figure>`,
+        },
+      ],
+    } as unknown as Parameters<NonNullable<ReturnType<typeof toolCallbacks>["onPrepareChange"]>>[0];
+    const asked: { channel: string; file?: string; bytes?: string }[] = [];
+    const asks: TaskAsks = {
+      task: TASK,
+      call: async (channel, fields) => {
+        const { id, extension, data } = fields as Record<string, string>;
+        asked.push(
+          channel === "inf:work:media"
+            ? { channel, file: `${id}.${extension}`, bytes: data ?? "" }
+            : { channel },
+        );
+        return { text: "kept" };
+      },
+      withDeadline: (_channel, run, toolSignal) => run(toolSignal ?? new AbortController().signal),
+      log: () => {},
+    };
+    const known = ["story-sections", "story-map-packing", "story-squash-text", "card-libraries"];
+    const older = toolCallbacks(asks, folders, { tasks, homeChanges: () => known });
+    const shown = { story, card: { id: "merge-sound" } } as Parameters<
+      NonNullable<ReturnType<typeof toolCallbacks>["onShowMergeCard"]>
+    >[0];
+    const refusal =
+      "Refused: the computer where your first mate lives runs an older Infinitary that cannot play a story's sound clips. Nothing was sent; say it in words until it is updated.";
+    expect(await older.onPrepareChange?.(story)).toBe(refusal);
+    expect(await older.onShowMergeCard?.(shown)).toBe(refusal);
+    expect(asked).toEqual([]);
+
+    const current = toolCallbacks(asks, folders, {
+      tasks,
+      homeChanges: () => [...known, "card-sound-clips"],
+    });
+    const clips = [
+      { channel: "inf:work:media", file: m4aFile, bytes: narration.toString("base64") },
+      { channel: "inf:work:media", file: mp3File, bytes: echo.toString("base64") },
+    ];
+    await current.onPrepareChange?.(story);
+    expect(asked).toEqual([...clips, { channel: "inf:work:prepare-change" }]);
+    asked.length = 0;
+    await current.onShowMergeCard?.(shown);
+    expect(asked).toEqual([...clips, { channel: "inf:work:show-merge-card" }]);
   });
 
   // Issue #755: an older home must not silently publish a story or accept a reconciliation without its commit words.

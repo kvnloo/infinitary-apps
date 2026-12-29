@@ -3,9 +3,7 @@ import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import { join } from "node:path";
 import {
   CARD_MEDIA_PIECE_BYTES,
-  cardSoundNames,
   cardTypefaceNames,
-  parseCardMediaFileName,
   parseCardTypefaceFileName,
 } from "@shared/cardPictures";
 import type { StagedChangePresentation } from "@shared/changePresentation";
@@ -33,6 +31,7 @@ import { CALL_REPLACES_REFUSAL, integrationsAskedOfHome } from "./integrationsTh
 import {
   carryStory,
   ownCardLibraries,
+  ownCardSounds,
   type PlacedMedia,
   sendCardData,
   sendCardLibraries,
@@ -105,6 +104,8 @@ const GITHUB_READ_FIELDS = contractChange("github-read-fields");
 /** A story's files for its merge card (`merge-card-files.md`). */
 const MERGE_CARD_FILES = contractChange("merge-card-files");
 const CARD_LIBRARIES = contractChange("card-libraries");
+/** Sound clips played from a card or story body (`card-sound-clips.md`). */
+const CARD_SOUND_CLIPS = contractChange("card-sound-clips");
 
 /** What a card file's bytes said it is (`card-file-kind.md`). */
 const CARD_FILE_KIND = contractChange("card-file-kind");
@@ -178,6 +179,13 @@ function olderHomeStoryRefusal(
   if (story?.sections?.length && !listsChange(homeChanges, STORY_SECTIONS))
     // i18n-exempt: served to the crewmate as a tool answer
     return `Refused: ${HOME.the} runs an older Infinitary whose story cannot carry sections. Nothing was sent; say what each section would show in checked facts instead, or report the gap to the first mate.`;
+  if (
+    story &&
+    storyBodies(story).some((body) => ownCardSounds(task, body).length > 0) &&
+    !listsChange(homeChanges, CARD_SOUND_CLIPS)
+  )
+    // i18n-exempt: served to the crewmate as a tool answer
+    return `Refused: ${HOME.the} runs an older Infinitary that cannot play a story's sound clips. Nothing was sent; say it in words until it is updated.`;
   if (
     story &&
     storyBodies(story).some((body) => ownCardLibraries(task, body).length > 0) &&
@@ -261,12 +269,9 @@ export function toolCallbacks(
           }
           // A card with a sound clip of this task's own goes only to a home that
           // keeps one (`card-sound-clips.md`): an older home is told nothing.
-          const sounds = cardSoundNames(card.body).filter(
-            (name) => parseCardMediaFileName(name)?.taskId === asks.task,
-          );
           if (
-            sounds.length > 0 &&
-            !listsChange(options.homeChanges?.() ?? null, contractChange("card-sound-clips"))
+            ownCardSounds(asks.task, card.body).length > 0 &&
+            !listsChange(options.homeChanges?.() ?? null, CARD_SOUND_CLIPS)
           ) {
             throw new Error(
               `Card sound refused: ${HOME.the} runs an older Infinitary that cannot play a card's sound clips; say it in words until it is updated.`,

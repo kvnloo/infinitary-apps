@@ -52,6 +52,16 @@ export async function sendPictures(
   }
 }
 
+/** The kept sound clips of this task's own that a card body plays. */
+export function ownCardSounds(task: string, body: string) {
+  return cardSoundNames(body).flatMap((name) => {
+    const clip = parseCardMediaFileName(name);
+    return clip?.taskId === task
+      ? [{ id: name.slice(0, name.lastIndexOf(".")), kind: clip.kind, fileName: name }]
+      : [];
+  });
+}
+
 /**
  * Each sound clip of this task's own that a card body plays
  * (docs/card-authoring.md, "Sound clips"), sent before the card as a card's
@@ -63,17 +73,14 @@ export async function sendCardSounds(
   body: string,
   signal: AbortSignal,
 ): Promise<void> {
-  for (const name of cardSoundNames(body)) {
-    const clip = parseCardMediaFileName(name);
-    if (clip?.taskId !== media.task) continue;
-    const id = name.slice(0, name.lastIndexOf("."));
-    const bytes = media.tasks.recording(media.task, id, clip.kind);
+  for (const { id, kind } of ownCardSounds(media.task, body)) {
+    const bytes = media.tasks.recording(media.task, id, kind);
     for (let offset = 0; offset < bytes.length; offset += CARD_MEDIA_PIECE_BYTES) {
       await media.call(
         "inf:work:media",
         {
           id,
-          extension: clip.kind,
+          extension: kind,
           offset,
           size: bytes.length,
           data: bytes.subarray(offset, offset + CARD_MEDIA_PIECE_BYTES).toString("base64"),
@@ -166,10 +173,10 @@ export function storyBodies(story: StagedChangePresentation): string[] {
 
 /**
  * prepare_change's and show_merge_card's story on its way to the home: its
- * markup's data files, code libraries and binary files and its pictures
- * travel first, as a card's do, so a merge card's script finds them, and its
- * staged copies go once it is sent. Work admission requires the home's own
- * contract major, which reads a story's validation rows, map view and
+ * markup's sound clips, data files, code libraries and binary files and its
+ * pictures travel first, as a card's do, so a merge card plays and runs them,
+ * and its staged copies go once it is sent. Work admission requires the home's
+ * own contract major, which reads a story's validation rows, map view and
  * free-form part and keeps a card's data files.
  */
 export async function carryStory(
@@ -180,7 +187,9 @@ export async function carryStory(
 ): Promise<string> {
   try {
     if (story) {
-      for (const body of storyBodies(story)) {
+      const bodies = storyBodies(story);
+      await sendCardSounds(media, bodies.join("\n"), signal);
+      for (const body of bodies) {
         await sendCardData(media, body, signal);
         await sendCardLibraries(media, body, signal);
       }
